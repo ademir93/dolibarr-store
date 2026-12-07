@@ -14,6 +14,7 @@ QuickCreateInitialStock = Initial stock (Quick Create)
 ErrorTooManyCombinations = Too many combinations (%s). The maximum is %s.
 QuickCreateProductCreated = Product %s created with %s variant(s)
 QuickCreateAnother = Create another product
+QuickCreateAdvanced = Advanced create
 QuickCreateVariant = Variant
 QuickCreateCurrentStock = Current stock
 QuickCreateQuantityToAdd = Quantity to add

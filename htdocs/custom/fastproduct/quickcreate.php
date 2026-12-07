@@ -72,6 +72,9 @@ $langs->loadLangs(array('products', 'stocks', 'other', 'errors', 'fastproduct@fa
 $action = GETPOST('action', 'aZ09');
 $cancel = GETPOST('cancel', 'alpha');
 $id = GETPOSTINT('id');
+$backtopage = GETPOST('backtopage', 'alpha');
+// Query string part that keeps backtopage across the two steps
+$backtopageparam = $backtopage ? '&backtopage='.urlencode($backtopage) : '';
 
 // Security check
 if (!isModEnabled('fastproduct') || !$user->hasRight('produit', 'creer')) {
@@ -98,7 +101,12 @@ if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !$user->hasRight('barcode',
  */
 
 if ($cancel) {
-	header('Location: '.DOL_URL_ROOT.'/product/index.php?leftmenu=product');
+	// On step 1 there is no product id, so a backtopage that expects one cannot be used
+	$urlcancel = DOL_URL_ROOT.'/product/index.php?leftmenu=product';
+	if ($backtopage && strpos($backtopage, '__ID__') === false) {
+		$urlcancel = $backtopage;
+	}
+	header('Location: '.$urlcancel);
 	exit;
 }
 
@@ -126,7 +134,11 @@ if ($action == 'savestock' && $parent !== null && $parenterror === '') {
 	$errors = array();
 	if (fastproductSaveStockAndPrices($db, $user, $parent, $rows, GETPOST('qty', 'array'), GETPOST('price', 'array'), $errors) > 0) {
 		setEventMessages($langs->trans('QuickCreateSaved'), null, 'mesgs');
-		header('Location: '.$_SERVER['PHP_SELF'].'?id='.((int) $parent->id));
+		$urlsaved = $_SERVER['PHP_SELF'].'?id='.((int) $parent->id);
+		if ($backtopage) {
+			$urlsaved = str_replace('__ID__', (string) ((int) $parent->id), $backtopage);
+		}
+		header('Location: '.$urlsaved);
 		exit;
 	}
 	setEventMessages(null, $errors, 'errors');
@@ -238,7 +250,7 @@ if ($action == 'add') {
 		$newid = fastproductCreate($db, $user, $product, $combinations, $errors);
 		if ($newid > 0) {
 			setEventMessages($langs->trans('QuickCreateProductCreated', $product->ref, count($combinations)), null, 'mesgs');
-			header('Location: '.$_SERVER['PHP_SELF'].'?id='.$newid);
+			header('Location: '.$_SERVER['PHP_SELF'].'?id='.$newid.$backtopageparam);
 			exit;
 		}
 		$messages = array();
@@ -302,6 +314,7 @@ if ($id > 0) {
 	print '<input type="hidden" name="token" value="'.newToken().'">';
 	print '<input type="hidden" name="action" value="savestock">';
 	print '<input type="hidden" name="id" value="'.((int) $parent->id).'">';
+	print '<input type="hidden" name="backtopage" value="'.dol_escape_htmltag($backtopage).'">';
 
 	// Keep the entered values when the save failed
 	$postedqty = $action == 'savestock' ? GETPOST('qty', 'array') : array();
@@ -339,7 +352,7 @@ if ($id > 0) {
 
 	print '<div class="center">';
 	print '<input type="submit" class="button button-save" value="'.$langs->trans('Save').'">';
-	print ' <a class="button" href="'.$_SERVER['PHP_SELF'].'">'.$langs->trans('QuickCreateAnother').'</a>';
+	print ' <a class="button" href="'.$_SERVER['PHP_SELF'].($backtopage ? '?backtopage='.urlencode($backtopage) : '').'">'.$langs->trans('QuickCreateAnother').'</a>';
 	print '</div>';
 	print '</form>';
 
@@ -366,11 +379,16 @@ if (isModEnabled('barcode') && getDolGlobalString('BARCODE_USE_ON_PRODUCT') && g
 	}
 }
 
-print load_fiche_titre($langs->trans('QuickCreateTitle'), '', 'product');
+// Link to the full create form of the product module
+$urladvanced = DOL_URL_ROOT.'/product/card.php?leftmenu=product&action=create&type='.Product::TYPE_PRODUCT.$backtopageparam;
+$linkadvanced = '<a href="'.dol_escape_htmltag($urladvanced).'">'.$langs->trans('QuickCreateAdvanced').'</a>';
+
+print load_fiche_titre($langs->trans('QuickCreateTitle'), $linkadvanced, 'product');
 
 print '<form action="'.$_SERVER["PHP_SELF"].'" method="POST" name="formquickcreate">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
 print '<input type="hidden" name="action" value="add">';
+print '<input type="hidden" name="backtopage" value="'.dol_escape_htmltag($backtopage).'">';
 if (!empty($modBarCodeProduct->code_auto)) {
 	print '<input type="hidden" name="barcode_auto" value="1">';
 }
