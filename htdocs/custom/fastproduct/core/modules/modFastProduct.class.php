@@ -74,7 +74,10 @@ class modFastProduct extends DolibarrModules
 		$this->picto = 'product';
 
 		// Define features supported by module
-		$this->module_parts = array();
+		// The 'leftblock' hook keeps the Quick Create menu entry right after Statistics.
+		$this->module_parts = array(
+			'hooks' => array('leftblock'),
+		);
 
 		// Data directories to create when module is enabled
 		$this->dirs = array();

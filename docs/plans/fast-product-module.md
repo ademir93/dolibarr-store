@@ -77,7 +77,8 @@ Create `htdocs/custom/fastproduct/`:
   - `depends = array('modProduct')`. Barcode, stock and variants are optional (checked at runtime).
   - `langfiles = array('fastproduct@fastproduct')`.
   - No own rights: the page uses `product->creer`.
-  - No SQL tables, no hooks, no config page (optional later).
+  - No SQL tables, no config page (optional later).
+  - One `leftblock` hook (`class/actions_fastproduct.class.php`) to order the menu entry, see Task 2.
 - `langs/en_US/fastproduct.lang` with `ModuleFastProductName`, `ModuleFastProductDesc`, `QuickCreate`, `QuickCreateTitle`, `Variations`, `VariationsHelp`, `QuickCreateStockAndPrices`, `QuickCreateInitialStock`, `ErrorTooManyCombinations` etc.
 - `README.md` (short).
 
