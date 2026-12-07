@@ -239,6 +239,36 @@ function fastproductGetRows($db, $parent)
 }
 
 /**
+ * Read a positive number typed by the user.
+ * price2num() alone drops the thousand separator wherever it is, so "2,5" would become 25 when "," is that separator.
+ * Here a thousand separator counts only before groups of 3 digits. Otherwise "." and "," are both a decimal point.
+ *
+ * @param	string		$value		Typed value
+ * @return	float|null				Number, or null if the value is not a positive number
+ */
+function fastproductParseNumber($value)
+{
+	global $langs;
+
+	$value = (string) preg_replace('/[\s\x{00A0}\x{202F}]+/u', '', $value);
+
+	$dec = $langs->transnoentitiesnoconv('SeparatorDecimal') == ',' ? ',' : '.';
+	$thousand = $langs->transnoentitiesnoconv('SeparatorThousand');
+	if (($thousand == ',' || $thousand == '.') && $thousand != $dec) {
+		$grouped = '/^[1-9]\d{0,2}('.preg_quote($thousand, '/').'\d{3})+('.preg_quote($dec, '/').'\d+)?$/';
+		if (preg_match($grouped, $value)) {
+			return (float) str_replace(array($thousand, $dec), array('', '.'), $value);
+		}
+	}
+
+	if (preg_match('/^\d+([.,]\d+)?$/', $value)) {
+		return (float) str_replace(',', '.', $value);
+	}
+
+	return null;
+}
+
+/**
  * Selling price of a product in the given price base type.
  *
  * @param	Product		$product		Product
@@ -283,20 +313,22 @@ function fastproductSaveStockAndPrices($db, $user, $parent, array $rows, array $
 	foreach ($rows as $productid => $row) {
 		$qty = isset($qtys[$productid]) && is_string($qtys[$productid]) ? trim($qtys[$productid]) : '';
 		if ($qty !== '') {
-			if (!preg_match('/^\d+([.,]\d+)?$/', $qty)) {
+			$number = fastproductParseNumber($qty);
+			if ($number === null) {
 				$errors[] = $row['label'].': '.$langs->trans('ErrorFieldFormat', $langs->transnoentitiesnoconv('Quantity'));
-			} elseif ((float) price2num($qty, 'MS') > 0) {
-				$newqtys[$productid] = (float) price2num($qty, 'MS');
+			} elseif ((float) price2num($number, 'MS') > 0) {
+				$newqtys[$productid] = (float) price2num($number, 'MS');
 			}
 		}
 
 		// An empty price keeps the current price
 		$price = isset($prices[$productid]) && is_string($prices[$productid]) ? trim($prices[$productid]) : '';
 		if ($price !== '') {
-			if (!preg_match('/^\d[\d\s.,]*$/', $price)) {
+			$number = fastproductParseNumber($price);
+			if ($number === null) {
 				$errors[] = $row['label'].': '.$langs->trans('ErrorFieldFormat', $langs->transnoentitiesnoconv('SellingPrice'));
-			} elseif ((float) price2num($price, 'MU') !== fastproductPrice($row['product'], $basetype)) {
-				$newprices[$productid] = (float) price2num($price, 'MU');
+			} elseif ((float) price2num($number, 'MU') !== fastproductPrice($row['product'], $basetype)) {
+				$newprices[$productid] = (float) price2num($number, 'MU');
 			}
 		}
 	}

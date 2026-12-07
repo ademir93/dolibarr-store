@@ -163,7 +163,9 @@ if ($action == 'add') {
 		setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv('Warehouse')), null, 'errors');
 		$error++;
 	}
-	if ($price !== '' && !preg_match('/^\d[\d\s.,]*$/', $price)) {
+	// An empty price means 0
+	$pricenumber = $price === '' ? 0.0 : fastproductParseNumber($price);
+	if ($pricenumber === null) {
 		setEventMessages($langs->trans('ErrorFieldFormat', $langs->transnoentitiesnoconv('SellingPrice')), null, 'errors');
 		$error++;
 	}
@@ -194,9 +196,9 @@ if ($action == 'add') {
 	$product->stockable_product = 1;
 	$product->price_base_type = $price_base_type;
 	if ($price_base_type == 'TTC') {
-		$product->price_ttc = (float) price2num($price);
+		$product->price_ttc = (float) $pricenumber;
 	} else {
-		$product->price = (float) price2num($price);
+		$product->price = (float) $pricenumber;
 	}
 	// Default VAT rate, can be "20" or "20 (CODE)"
 	$vat = (string) get_default_tva($mysoc, $mysoc);
@@ -218,13 +220,21 @@ if ($action == 'add') {
 	}
 
 	// Barcode (same as product/card.php, save of the create form)
-	if ($createbarcode) {
-		$product->barcode_type = GETPOSTINT('fk_barcode_type');
+	$fk_barcode_type = 0;
+	if ($createbarcode && $showbarcode) {
+		$fk_barcode_type = GETPOSTINT('fk_barcode_type');
 		$product->barcode = GETPOST('barcode');
+	} elseif (isModEnabled('barcode') && getDolGlobalString('BARCODE_USE_ON_PRODUCT') && getDolGlobalString('BARCODE_PRODUCT_ADDON_NUM') && getDolGlobalInt('PRODUIT_DEFAULT_BARCODE_TYPE') > 0) {
+		// The user cannot enter a barcode, but the numbering module may require one: let it generate the value
+		$fk_barcode_type = getDolGlobalInt('PRODUIT_DEFAULT_BARCODE_TYPE');
+		$product->barcode = '-1';
+	}
+	if ($createbarcode || $fk_barcode_type > 0) {
+		$product->barcode_type = $fk_barcode_type;
 		// Set barcode_type_xxx from barcode_type id
 		$stdobject = new GenericObject($db);
 		$stdobject->element = 'product';
-		$stdobject->barcode_type = GETPOSTINT('fk_barcode_type');
+		$stdobject->barcode_type = $fk_barcode_type;
 		$result = $stdobject->fetchBarCode();
 		if ($result < 0) {
 			$error++;
@@ -476,7 +486,8 @@ if ($showbarcode) {
 		$tmpcode = $modBarCodeProduct->getNextValue($object, $fk_barcode_type);
 	}
 	print img_picto('', 'barcode', 'class="pictofixedwidth"');
-	print '<input class="maxwidth150" type="text" name="barcode" value="'.dol_escape_htmltag($tmpcode).'">';
+	// Without the right to set a barcode, the posted value is ignored, so the field is read only
+	print '<input class="maxwidth150" type="text" name="barcode" value="'.dol_escape_htmltag($tmpcode).'"'.($createbarcode ? '' : ' disabled').'>';
 	print '</td></tr>';
 }
 
