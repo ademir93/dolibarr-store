@@ -60,14 +60,17 @@ if (!$res) {
  * @var User $user
  */
 
+require_once DOL_DOCUMENT_ROOT.'/core/class/genericobject.class.php';
 require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/ajax.lib.php';
+dol_include_once('/fastproduct/lib/fastproduct.lib.php');
 
 // Load translation files required by the page
-$langs->loadLangs(array('products', 'stocks', 'other', 'fastproduct@fastproduct'));
+$langs->loadLangs(array('products', 'stocks', 'other', 'errors', 'fastproduct@fastproduct'));
 
 $action = GETPOST('action', 'aZ09');
 $cancel = GETPOST('cancel', 'alpha');
+$id = GETPOSTINT('id');
 
 // Security check
 if (!isModEnabled('fastproduct') || !$user->hasRight('produit', 'creer')) {
@@ -79,6 +82,9 @@ $createbarcode = (isModEnabled('barcode') && getDolGlobalString('BARCODE_USE_ON_
 if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !$user->hasRight('barcode', 'creer_advance')) {
 	$createbarcode = 0;
 }
+
+// Maximum number of variants created in one submit
+$maxcombinations = 200;
 
 $showbarcode = (isModEnabled('barcode') && getDolGlobalString('BARCODE_USE_ON_PRODUCT'));
 if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !$user->hasRight('barcode', 'lire_advance')) {
@@ -95,7 +101,119 @@ if ($cancel) {
 	exit;
 }
 
-// action=add is not saved yet: the form is shown again with the posted values
+if ($action == 'add') {
+	$error = 0;
+
+	$label = trim(GETPOST('label', getDolGlobalString('MAIN_SECURITY_ALLOW_UNSECURED_LABELS_WITH_HTML') ? 'restricthtml' : 'alphanohtml'));
+	$price = trim(GETPOST('price', 'alphanohtml'));
+	$price_base_type = GETPOST('price_base_type', 'aZ09') == 'TTC' ? 'TTC' : 'HT';
+	$fk_default_warehouse = GETPOSTINT('fk_default_warehouse');
+
+	if ($label === '') {
+		setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv('Name')), null, 'errors');
+		$error++;
+	}
+	if (isModEnabled('stock') && $fk_default_warehouse <= 0) {
+		setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv('Warehouse')), null, 'errors');
+		$error++;
+	}
+	if ($price !== '' && !preg_match('/^\d[\d\s.,]*$/', $price)) {
+		setEventMessages($langs->trans('ErrorFieldFormat', $langs->transnoentitiesnoconv('SellingPrice')), null, 'errors');
+		$error++;
+	}
+
+	$combinations = array();
+	$features = GETPOST('features', 'array');
+	if (isModEnabled('variants') && !empty($features)) {
+		$grouped = fastproductGroupFeatures($db, $features);
+		// Count before building the list, so a huge selection is refused cheaply
+		$nbcombinations = empty($grouped) ? 0 : array_product(array_map('count', $grouped));
+		if ($nbcombinations == 0) {
+			setEventMessages($langs->trans('ErrorFieldFormat', $langs->transnoentitiesnoconv('Variations')), null, 'errors');
+			$error++;
+		} elseif ($nbcombinations > $maxcombinations) {
+			setEventMessages($langs->trans('ErrorTooManyCombinations', $nbcombinations, $maxcombinations), null, 'errors');
+			$error++;
+		} else {
+			$combinations = fastproductCartesian($grouped);
+		}
+	}
+
+	$product = new Product($db);
+	$product->entity = $conf->entity;
+	$product->type = Product::TYPE_PRODUCT;
+	$product->label = $label;
+	$product->status = 1;
+	$product->status_buy = 1;
+	$product->stockable_product = 1;
+	$product->price_base_type = $price_base_type;
+	if ($price_base_type == 'TTC') {
+		$product->price_ttc = (float) price2num($price);
+	} else {
+		$product->price = (float) price2num($price);
+	}
+	// Default VAT rate, can be "20" or "20 (CODE)"
+	$vat = (string) get_default_tva($mysoc, $mysoc);
+	$reg = array();
+	if (preg_match('/\((.*)\)/', $vat, $reg)) {
+		$product->default_vat_code = $reg[1];
+	}
+	$product->tva_npr = preg_match('/\*/', $vat) ? 1 : 0;
+	$product->tva_tx = (float) $vat;
+	$localtaxes = getLocalTaxesFromRate($vat, 0, $mysoc, $mysoc);
+	if (!empty($localtaxes)) {
+		$product->localtax1_type = $localtaxes[0];
+		$product->localtax1_tx = $localtaxes[1];
+		$product->localtax2_type = $localtaxes[2];
+		$product->localtax2_tx = $localtaxes[3];
+	}
+	if (isModEnabled('stock')) {
+		$product->fk_default_warehouse = $fk_default_warehouse;
+	}
+
+	// Barcode (same as product/card.php, save of the create form)
+	if ($createbarcode) {
+		$product->barcode_type = GETPOSTINT('fk_barcode_type');
+		$product->barcode = GETPOST('barcode');
+		// Set barcode_type_xxx from barcode_type id
+		$stdobject = new GenericObject($db);
+		$stdobject->element = 'product';
+		$stdobject->barcode_type = GETPOSTINT('fk_barcode_type');
+		$result = $stdobject->fetchBarCode();
+		if ($result < 0) {
+			$error++;
+			$mesg = 'Failed to get bar code type information ';
+			setEventMessages($mesg.$stdobject->error, $stdobject->errors, 'errors');
+		}
+		$product->barcode_type_code = $stdobject->barcode_type_code;
+		$product->barcode_type_coder = $stdobject->barcode_type_coder;
+		$product->barcode_type_label = $stdobject->barcode_type_label;
+	}
+
+	if (!$error) {
+		// With variants, keep room for the value refs appended to the parent ref
+		$product->ref = fastproductBuildRef($db, $product, empty($combinations) ? 128 : 100);
+		if ($product->ref === '') {
+			setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv('Ref')), null, 'errors');
+			$error++;
+		}
+	}
+
+	if (!$error) {
+		$errors = array();
+		$newid = fastproductCreate($db, $user, $product, $combinations, $errors);
+		if ($newid > 0) {
+			setEventMessages($langs->trans('QuickCreateProductCreated', $product->ref, count($combinations)), null, 'mesgs');
+			header('Location: '.$_SERVER['PHP_SELF'].'?id='.$newid);
+			exit;
+		}
+		$messages = array();
+		foreach (array_unique(array_filter($errors)) as $errorkey) {
+			$messages[] = $langs->trans($errorkey);
+		}
+		setEventMessages(null, empty($messages) ? array($langs->trans('Error')) : $messages, 'errors');
+	}
+}
 
 
 /*
@@ -108,6 +226,22 @@ $object = new Product($db);
 $object->type = Product::TYPE_PRODUCT;
 
 llxHeader('', $langs->trans('QuickCreateTitle'), '', '', 0, 0, '', '', '', 'mod-fastproduct page-quickcreate');
+
+// Step 2: placeholder until quantity and price per variant are implemented
+if ($id > 0) {
+	$product = new Product($db);
+	if ($product->fetch($id) > 0) {
+		print load_fiche_titre($langs->trans('QuickCreateStockAndPrices'), '', 'product');
+		print '<p>'.$product->getNomUrl(1).' - '.dol_escape_htmltag($product->label).'</p>';
+	} else {
+		print '<div class="error">'.$langs->trans('ErrorRecordNotFound').'</div>';
+	}
+	print '<div class="tabsAction"><a class="butAction" href="'.$_SERVER['PHP_SELF'].'">'.$langs->trans('QuickCreateAnother').'</a></div>';
+
+	llxFooter();
+	$db->close();
+	exit;
+}
 
 // Load object modBarCodeProduct
 $res = 0;

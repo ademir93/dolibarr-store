@@ -12,3 +12,5 @@ VariationsHelp = One variant is created for each combination of the selected val
 QuickCreateStockAndPrices = Stock and prices
 QuickCreateInitialStock = Initial stock (Quick Create)
 ErrorTooManyCombinations = Too many combinations (%s). The maximum is %s.
+QuickCreateProductCreated = Product %s created with %s variant(s)
+QuickCreateAnother = Create another product
