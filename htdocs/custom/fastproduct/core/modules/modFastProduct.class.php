@@ -75,8 +75,9 @@ class modFastProduct extends DolibarrModules
 
 		// Define features supported by module
 		// The 'leftblock' hook keeps the Quick Create menu entry right after Statistics.
+		// The 'productservicelist' hook adds the Quick Edit column to the product list.
 		$this->module_parts = array(
-			'hooks' => array('leftblock'),
+			'hooks' => array('leftblock', 'productservicelist'),
 		);
 
 		// Data directories to create when module is enabled

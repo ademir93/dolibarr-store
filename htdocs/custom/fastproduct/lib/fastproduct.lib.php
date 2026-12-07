@@ -132,21 +132,29 @@ function fastproductCartesian(array $grouped)
 
 /**
  * Create the parent product and one variant per combination in a single transaction.
+ * The categories are set on the parent and copied to each variant.
  * Any failure rolls back everything.
  *
  * @param	DoliDB						$db				Database handler
  * @param	User						$user			User
  * @param	Product						$product		Parent product, ready to be created
  * @param	array<int,array<int,int>>	$combinations	Combinations from fastproductCartesian()
+ * @param	int[]						$categories		Product category ids
  * @param	string[]					$errors			Filled with error keys or messages
  * @return	int											Parent product id, or -1 on error
  */
-function fastproductCreate($db, $user, $product, array $combinations, array &$errors)
+function fastproductCreate($db, $user, $product, array $combinations, array $categories, array &$errors)
 {
 	$db->begin();
 
 	$id = $product->create($user);
 	if ($id <= 0) {
+		$errors = array_merge(array($product->error), $product->errors);
+		$db->rollback();
+		return -1;
+	}
+
+	if (!empty($categories) && $product->setCategories($categories) < 0) {
 		$errors = array_merge(array($product->error), $product->errors);
 		$db->rollback();
 		return -1;
@@ -175,7 +183,7 @@ function fastproductCreate($db, $user, $product, array $combinations, array &$er
 
 		foreach ($combinations as $combination) {
 			$prodcomb = new ProductCombination($db);
-			if ($prodcomb->createProductCombination($user, $parent, $combination, array(), $pricevarpercent, $pricevar, 0.0) < 0) {
+			if ($prodcomb->createProductCombination($user, $parent, $combination, array(), $pricevarpercent, $pricevar, 0.0, false, '', !empty($categories)) < 0) {
 				$errors = array_merge(array($prodcomb->error), $prodcomb->errors);
 				$db->rollback();
 				return -1;

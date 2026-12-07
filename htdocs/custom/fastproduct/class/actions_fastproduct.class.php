@@ -52,6 +52,11 @@ class ActionsFastproduct
 	public $results = array();
 
 	/**
+	 * @var string HTML printed by the hook
+	 */
+	public $resprints = '';
+
+	/**
 	 * Constructor
 	 *
 	 * @param DoliDB $db Database handler
@@ -111,5 +116,115 @@ class ActionsFastproduct
 		$this->results = $items;
 
 		return 1;
+	}
+
+	/**
+	 * Check that the Quick Edit column can be shown on the product list.
+	 *
+	 * @param  array<string,mixed> $parameters Hook parameters
+	 * @return bool                            True on the product list for a user who can use Quick Create
+	 */
+	private function canShowQuickEdit($parameters)
+	{
+		global $user;
+
+		return in_array('productservicelist', explode(':', (string) $parameters['context']))
+			&& isModEnabled('fastproduct')
+			&& $user->hasRight('produit', 'creer');
+	}
+
+	/**
+	 * Add the Quick Edit column to the fields of the product list, so it can be hidden from the column selector.
+	 *
+	 * @param  array<string,mixed> $parameters Hook parameters
+	 * @param  CommonObject        $object     Current object
+	 * @param  string              $action     Current action
+	 * @return int                             0
+	 */
+	public function completeArrayFields($parameters, &$object, &$action)
+	{
+		global $langs;
+
+		if (!$this->canShowQuickEdit($parameters)) {
+			return 0;
+		}
+		$langs->load('fastproduct@fastproduct');
+		// $parameters['arrayfields'] is a reference to the $arrayfields of the list
+		$parameters['arrayfields']['fastproduct.quickedit'] = array(
+			'label' => $langs->trans('QuickEdit'),
+			'checked' => '1',
+			'enabled' => '1',
+			'position' => 1100,
+		);
+
+		return 0;
+	}
+
+	/**
+	 * Print the empty search cell of the Quick Edit column.
+	 *
+	 * @param  array<string,mixed> $parameters Hook parameters
+	 * @param  CommonObject        $object     Current object
+	 * @param  string              $action     Current action
+	 * @return int                             0
+	 */
+	public function printFieldListOption($parameters, &$object, &$action)
+	{
+		if ($this->canShowQuickEdit($parameters) && !empty($parameters['arrayfields']['fastproduct.quickedit']['checked'])) {
+			$this->resprints = '<td class="liste_titre"></td>';
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Print the title of the Quick Edit column.
+	 *
+	 * @param  array<string,mixed> $parameters Hook parameters
+	 * @param  CommonObject        $object     Current object
+	 * @param  string              $action     Current action
+	 * @return int                             0
+	 */
+	public function printFieldListTitle($parameters, &$object, &$action)
+	{
+		if ($this->canShowQuickEdit($parameters) && !empty($parameters['arrayfields']['fastproduct.quickedit']['checked'])) {
+			$this->resprints = getTitleFieldOfList($parameters['arrayfields']['fastproduct.quickedit']['label'], 0, $_SERVER['PHP_SELF'], '', '', '', '', '', '', 'center ', 1);
+			$parameters['totalarray']['nbfield']++;
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Print the Quick Edit button of a product row. A variant opens Quick Create on its parent product.
+	 * Services get an empty cell, Quick Create only handles products.
+	 *
+	 * @param  array<string,mixed> $parameters Hook parameters
+	 * @param  CommonObject        $object     Current object
+	 * @param  string              $action     Current action
+	 * @return int                             0
+	 */
+	public function printFieldListValue($parameters, &$object, &$action)
+	{
+		global $langs;
+
+		if (!$this->canShowQuickEdit($parameters) || empty($parameters['arrayfields']['fastproduct.quickedit']['checked'])) {
+			return 0;
+		}
+
+		$obj = $parameters['obj'];
+		$out = '<td class="center nowraponall">';
+		if ((int) $obj->fk_product_type == Product::TYPE_PRODUCT) {
+			$productid = empty($obj->fk_product_parent) ? (int) $obj->rowid : (int) $obj->fk_product_parent;
+			$url = dol_buildpath('/fastproduct/quickcreate.php', 1).'?id='.$productid.'&backtopage='.urlencode($_SERVER['REQUEST_URI']);
+			$out .= '<a class="butAction butActionSmall marginleftonly marginrightonly" href="'.dol_escape_htmltag($url).'">'.$langs->trans('QuickEdit').'</a>';
+		}
+		$out .= '</td>';
+		$this->resprints = $out;
+		if (empty($parameters['i'])) {
+			$parameters['totalarray']['nbfield']++;
+		}
+
+		return 0;
 	}
 }

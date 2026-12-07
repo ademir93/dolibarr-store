@@ -60,6 +60,7 @@ if (!$res) {
  * @var User $user
  */
 
+require_once DOL_DOCUMENT_ROOT.'/categories/class/categorie.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/class/genericobject.class.php';
 require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/ajax.lib.php';
@@ -154,6 +155,7 @@ if ($action == 'add') {
 	$price = trim(GETPOST('price', 'alphanohtml'));
 	$price_base_type = GETPOST('price_base_type', 'aZ09') == 'TTC' ? 'TTC' : 'HT';
 	$fk_default_warehouse = GETPOSTINT('fk_default_warehouse');
+	$categories = isModEnabled('category') ? GETPOST('categories', 'array:int') : array();
 
 	if ($label === '') {
 		setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv('Name')), null, 'errors');
@@ -257,7 +259,7 @@ if ($action == 'add') {
 
 	if (!$error) {
 		$errors = array();
-		$newid = fastproductCreate($db, $user, $product, $combinations, $errors);
+		$newid = fastproductCreate($db, $user, $product, $combinations, $categories, $errors);
 		if ($newid > 0) {
 			setEventMessages($langs->trans('QuickCreateProductCreated', $product->ref, count($combinations)), null, 'mesgs');
 			header('Location: '.$_SERVER['PHP_SELF'].'?id='.$newid.$backtopageparam);
@@ -411,6 +413,13 @@ print '<table class="border centpercent">';
 print '<tr><td class="titlefieldcreate fieldrequired">'.$langs->trans('Name').'</td><td>';
 print '<input type="text" name="label" class="minwidth300 maxwidth400onsmartphone" maxlength="255" value="'.dol_escape_htmltag(GETPOST('label', 'alphanohtml')).'" autofocus>';
 print '</td></tr>';
+
+// Categories (same field as product/card.php, create form)
+if (isModEnabled('category')) {
+	print '<tr><td>'.$langs->trans('Categories').'</td><td>';
+	print $form->selectCategories(Categorie::TYPE_PRODUCT, 'categories', $object);
+	print '</td></tr>';
+}
 
 // Warehouse
 if (isModEnabled('stock')) {

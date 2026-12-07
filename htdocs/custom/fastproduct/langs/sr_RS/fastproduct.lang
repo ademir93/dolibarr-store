@@ -14,6 +14,7 @@ QuickCreateInitialStock = Početne zalihe (brzo kreiranje)
 ErrorTooManyCombinations = Previše kombinacija (%s). Maksimum je %s.
 QuickCreateProductCreated = Proizvod %s je kreiran, broj varijanti: %s
 QuickCreateAnother = Kreiraj još jedan proizvod
+QuickEdit = Brza izmena
 QuickCreateAdvanced = Napredno kreiranje
 QuickCreateVariant = Varijanta
 QuickCreateCurrentStock = Trenutne zalihe
