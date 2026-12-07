@@ -1,0 +1,235 @@
+<?php
+/* Copyright (C) 2026		MyStore
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * \file        htdocs/custom/fastproduct/quickcreate.php
+ * \ingroup     fastproduct
+ * \brief       Quick Create page: create a product from a short form
+ */
+
+// Load Dolibarr environment
+$res = 0;
+if (!$res && !empty($_SERVER["CONTEXT_DOCUMENT_ROOT"])) {
+	$res = @include str_replace("..", "", $_SERVER["CONTEXT_DOCUMENT_ROOT"])."/main.inc.php";
+}
+$tmp = empty($_SERVER['SCRIPT_FILENAME']) ? '' : $_SERVER['SCRIPT_FILENAME'];
+$tmp2 = realpath(__FILE__);
+$i = strlen($tmp) - 1;
+$j = strlen($tmp2) - 1;
+while ($i > 0 && $j > 0 && isset($tmp[$i]) && isset($tmp2[$j]) && $tmp[$i] == $tmp2[$j]) {
+	$i--;
+	$j--;
+}
+if (!$res && $i > 0 && file_exists(substr($tmp, 0, ($i + 1))."/main.inc.php")) {
+	$res = @include substr($tmp, 0, ($i + 1))."/main.inc.php";
+}
+if (!$res && $i > 0 && file_exists(dirname(substr($tmp, 0, ($i + 1)))."/main.inc.php")) {
+	$res = @include dirname(substr($tmp, 0, ($i + 1)))."/main.inc.php";
+}
+if (!$res && file_exists("../main.inc.php")) {
+	$res = @include "../main.inc.php";
+}
+if (!$res && file_exists("../../main.inc.php")) {
+	$res = @include "../../main.inc.php";
+}
+if (!$res && file_exists("../../../main.inc.php")) {
+	$res = @include "../../../main.inc.php";
+}
+if (!$res) {
+	die("Include of main fails");
+}
+
+/**
+ * @var Conf $conf
+ * @var DoliDB $db
+ * @var Translate $langs
+ * @var User $user
+ */
+
+require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/ajax.lib.php';
+
+// Load translation files required by the page
+$langs->loadLangs(array('products', 'stocks', 'other', 'fastproduct@fastproduct'));
+
+$action = GETPOST('action', 'aZ09');
+$cancel = GETPOST('cancel', 'alpha');
+
+// Security check
+if (!isModEnabled('fastproduct') || !$user->hasRight('produit', 'creer')) {
+	accessforbidden();
+}
+
+// Same barcode permission checks as product/card.php
+$createbarcode = (isModEnabled('barcode') && getDolGlobalString('BARCODE_USE_ON_PRODUCT'));
+if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !$user->hasRight('barcode', 'creer_advance')) {
+	$createbarcode = 0;
+}
+
+$showbarcode = (isModEnabled('barcode') && getDolGlobalString('BARCODE_USE_ON_PRODUCT'));
+if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !$user->hasRight('barcode', 'lire_advance')) {
+	$showbarcode = 0;
+}
+
+
+/*
+ * Actions
+ */
+
+if ($cancel) {
+	header('Location: '.DOL_URL_ROOT.'/product/index.php?leftmenu=product');
+	exit;
+}
+
+// action=add is not saved yet: the form is shown again with the posted values
+
+
+/*
+ * View
+ */
+
+$form = new Form($db);
+
+$object = new Product($db);
+$object->type = Product::TYPE_PRODUCT;
+
+llxHeader('', $langs->trans('QuickCreateTitle'), '', '', 0, 0, '', '', '', 'mod-fastproduct page-quickcreate');
+
+// Load object modBarCodeProduct
+$res = 0;
+$modBarCodeProduct = null;
+if (isModEnabled('barcode') && getDolGlobalString('BARCODE_USE_ON_PRODUCT') && getDolGlobalString('BARCODE_PRODUCT_ADDON_NUM')) {
+	$module = strtolower(getDolGlobalString('BARCODE_PRODUCT_ADDON_NUM'));
+	$dirbarcode = array_merge(array('/core/modules/barcode/'), $conf->modules_parts['barcode']);
+	foreach ($dirbarcode as $dirroot) {
+		$res = dol_include_once($dirroot.$module.'.php');
+		if ($res) {
+			break;
+		}
+	}
+	if ($res > 0) {
+		$modBarCodeProduct = new $module();
+		'@phan-var-force ModeleNumRefBarCode $modBarCodeProduct';
+	}
+}
+
+print load_fiche_titre($langs->trans('QuickCreateTitle'), '', 'product');
+
+print '<form action="'.$_SERVER["PHP_SELF"].'" method="POST" name="formquickcreate">';
+print '<input type="hidden" name="token" value="'.newToken().'">';
+print '<input type="hidden" name="action" value="add">';
+if (!empty($modBarCodeProduct->code_auto)) {
+	print '<input type="hidden" name="barcode_auto" value="1">';
+}
+
+print dol_get_fiche_head();
+
+print '<table class="border centpercent">';
+
+// Name
+print '<tr><td class="titlefieldcreate fieldrequired">'.$langs->trans('Name').'</td><td>';
+print '<input type="text" name="label" class="minwidth300 maxwidth400onsmartphone" maxlength="255" value="'.dol_escape_htmltag(GETPOST('label', 'alphanohtml')).'" autofocus>';
+print '</td></tr>';
+
+// Warehouse
+if (isModEnabled('stock')) {
+	require_once DOL_DOCUMENT_ROOT.'/product/class/html.formproduct.class.php';
+	$formproduct = new FormProduct($db);
+
+	// 'ifone' preselects the warehouse when only one open warehouse exists
+	$fk_default_warehouse = GETPOSTISSET('fk_default_warehouse') ? GETPOSTINT('fk_default_warehouse') : 'ifone';
+
+	print '<tr><td class="fieldrequired">'.$langs->trans('Warehouse').'</td><td>';
+	print img_picto($langs->trans('Warehouse'), 'stock', 'class="pictofixedwidth"');
+	print $formproduct->selectWarehouses($fk_default_warehouse, 'fk_default_warehouse', 'warehouseopen', 1, 0, 0, '', 0, 0, array(), 'minwidth300 widthcentpercentminusxx maxwidth500');
+	print '</td></tr>';
+}
+
+// Variations
+if (isModEnabled('variants')) {
+	require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttribute.class.php';
+	require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttributeValue.class.php';
+
+	$selectedfeatures = GETPOST('features', 'array');
+	$prodattr = new ProductAttribute($db);
+	$prodattrval = new ProductAttributeValue($db);
+
+	print '<tr><td>'.$form->textwithpicto($langs->trans('Variations'), $langs->trans('VariationsHelp')).'</td><td>';
+	print '<select id="features" name="features[]" class="flat minwidth300 widthcentpercentminusxx maxwidth500" multiple>';
+	foreach ($prodattr->fetchAll() as $attribute) {
+		print '<optgroup label="'.dol_escape_htmltag($attribute->label).'">';
+		foreach ($prodattrval->fetchAllByProductAttribute($attribute->id) as $attributevalue) {
+			// Same "attributeid-valueid" format as variants/combinations.php
+			$key = $attribute->id.'-'.$attributevalue->id;
+			print '<option value="'.$key.'"'.(in_array($key, $selectedfeatures) ? ' selected' : '').'>';
+			print dol_escape_htmltag($attributevalue->value);
+			print '</option>';
+		}
+		print '</optgroup>';
+	}
+	print '</select>';
+	print ajax_combobox('features');
+	print '</td></tr>';
+}
+
+// Price
+print '<tr><td>'.$langs->trans('SellingPrice').'</td><td>';
+print '<input name="price" class="maxwidth75" value="'.dol_escape_htmltag(GETPOST('price')).'"> ';
+$price_base_type = GETPOSTISSET('price_base_type') ? GETPOST('price_base_type', 'aZ09') : getDolGlobalString('PRODUCT_PRICE_BASE_TYPE');
+print $form->selectPriceBaseType($price_base_type, 'price_base_type');
+print ajax_combobox('select_price_base_type');
+print '</td></tr>';
+
+// Barcode (copied from product/card.php, create form)
+if ($showbarcode) {
+	print '<tr><td>'.$langs->trans('BarcodeType').'</td><td>';
+	if (GETPOSTISSET('fk_barcode_type')) {
+		$fk_barcode_type = GETPOST('fk_barcode_type') ? GETPOST('fk_barcode_type') : 0;
+	} else {
+		if (empty($fk_barcode_type) && getDolGlobalString('PRODUIT_DEFAULT_BARCODE_TYPE')) {
+			$fk_barcode_type = getDolGlobalInt("PRODUIT_DEFAULT_BARCODE_TYPE");
+		} else {
+			$fk_barcode_type = 0;
+		}
+	}
+	require_once DOL_DOCUMENT_ROOT.'/core/class/html.formbarcode.class.php';
+	$formbarcode = new FormBarCode($db);
+	print $formbarcode->selectBarcodeType($fk_barcode_type, 'fk_barcode_type', 1);
+	print '</td>';
+	print '</tr>';
+
+	print '<tr>';
+	print '<td'.((is_object($modBarCodeProduct) && $modBarCodeProduct->code_null) ? '' : ' class="fieldrequired"').'>'.$langs->trans("BarcodeValue").'</td><td>';
+	$tmpcode = GETPOSTISSET('barcode') ? GETPOST('barcode') : $object->barcode;
+	if (empty($tmpcode) && is_object($modBarCodeProduct) && !empty($modBarCodeProduct->code_auto)) {
+		$tmpcode = $modBarCodeProduct->getNextValue($object, $fk_barcode_type);
+	}
+	print img_picto('', 'barcode', 'class="pictofixedwidth"');
+	print '<input class="maxwidth150" type="text" name="barcode" value="'.dol_escape_htmltag($tmpcode).'">';
+	print '</td></tr>';
+}
+
+print '</table>';
+
+print dol_get_fiche_end();
+
+print $form->buttonsSaveCancel('Create');
+
+print '</form>';
+
+llxFooter();
+$db->close();
