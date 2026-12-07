@@ -1,0 +1,14 @@
+# Translation file for Fast Product module
+
+# Module
+ModuleFastProductName = Fast Product
+ModuleFastProductDesc = Create a product and its variants from one short form
+
+# Quick Create page
+QuickCreate = Quick Create
+QuickCreateTitle = Quick create product
+Variations = Variations
+VariationsHelp = One variant is created for each combination of the selected values
+QuickCreateStockAndPrices = Stock and prices
+QuickCreateInitialStock = Initial stock (Quick Create)
+ErrorTooManyCombinations = Too many combinations (%s). The maximum is %s.
