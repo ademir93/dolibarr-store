@@ -63,6 +63,7 @@ if (!$res) {
 require_once DOL_DOCUMENT_ROOT.'/core/class/genericobject.class.php';
 require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/ajax.lib.php';
+require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination.class.php';
 dol_include_once('/fastproduct/lib/fastproduct.lib.php');
 
 // Load translation files required by the page
@@ -99,6 +100,39 @@ if (getDolGlobalString('MAIN_USE_ADVANCED_PERMS') && !$user->hasRight('barcode',
 if ($cancel) {
 	header('Location: '.DOL_URL_ROOT.'/product/index.php?leftmenu=product');
 	exit;
+}
+
+// Step 2 works on a parent product
+$parent = null;
+$rows = array();
+$parenterror = '';
+if ($id > 0) {
+	$parent = new Product($db);
+	$prodcomb = new ProductCombination($db);
+	if ($parent->fetch($id) <= 0) {
+		$parenterror = 'ErrorRecordNotFound';
+	} elseif ($prodcomb->fetchByFkProductChild($id, 1) > 0) {
+		$parenterror = 'ErrorQuickCreateNotAParent';
+	} else {
+		$rows = fastproductGetRows($db, $parent);
+		if (!is_array($rows)) {
+			$parenterror = 'Error';
+			$rows = array();
+		}
+	}
+}
+
+if ($action == 'savestock' && $parent !== null && $parenterror === '') {
+	$errors = array();
+	if (fastproductSaveStockAndPrices($db, $user, $parent, $rows, GETPOST('qty', 'array'), GETPOST('price', 'array'), $errors) > 0) {
+		setEventMessages($langs->trans('QuickCreateSaved'), null, 'mesgs');
+		header('Location: '.$_SERVER['PHP_SELF'].'?id='.((int) $parent->id));
+		exit;
+	}
+	setEventMessages(null, $errors, 'errors');
+	// The rolled back save may have changed the objects in memory
+	$parent->fetch($id);
+	$rows = fastproductGetRows($db, $parent);
 }
 
 if ($action == 'add') {
@@ -227,16 +261,87 @@ $object->type = Product::TYPE_PRODUCT;
 
 llxHeader('', $langs->trans('QuickCreateTitle'), '', '', 0, 0, '', '', '', 'mod-fastproduct page-quickcreate');
 
-// Step 2: placeholder until quantity and price per variant are implemented
+// Step 2: quantity and price per variant
 if ($id > 0) {
-	$product = new Product($db);
-	if ($product->fetch($id) > 0) {
-		print load_fiche_titre($langs->trans('QuickCreateStockAndPrices'), '', 'product');
-		print '<p>'.$product->getNomUrl(1).' - '.dol_escape_htmltag($product->label).'</p>';
-	} else {
-		print '<div class="error">'.$langs->trans('ErrorRecordNotFound').'</div>';
+	if ($parenterror !== '') {
+		print '<div class="error">'.$langs->trans($parenterror).'</div>';
+		print '<div class="tabsAction"><a class="butAction" href="'.$_SERVER['PHP_SELF'].'">'.$langs->trans('QuickCreateAnother').'</a></div>';
+		llxFooter();
+		$db->close();
+		exit;
 	}
-	print '<div class="tabsAction"><a class="butAction" href="'.$_SERVER['PHP_SELF'].'">'.$langs->trans('QuickCreateAnother').'</a></div>';
+
+	$basetype = $parent->price_base_type == 'TTC' ? 'TTC' : 'HT';
+	$basetypelabel = $langs->trans($basetype);
+	$warehouseid = (int) $parent->fk_default_warehouse;
+	$showstock = (isModEnabled('stock') && $warehouseid > 0);
+	$canaddstock = ($showstock && $user->hasRight('stock', 'mouvement', 'creer'));
+	$caneditprice = !getDolGlobalString('PRODUIT_MULTIPRICES');
+
+	// Step-1 data, read only
+	print load_fiche_titre($langs->trans('QuickCreateTitle'), '', 'product');
+	print dol_get_fiche_head();
+	print '<table class="border centpercent">';
+	print '<tr><td class="titlefieldcreate">'.$langs->trans('Name').'</td><td>'.$parent->getNomUrl(1).' - '.dol_escape_htmltag($parent->label).'</td></tr>';
+	if ($showstock) {
+		require_once DOL_DOCUMENT_ROOT.'/product/stock/class/entrepot.class.php';
+		$warehouse = new Entrepot($db);
+		print '<tr><td>'.$langs->trans('Warehouse').'</td><td>'.($warehouse->fetch($warehouseid) > 0 ? $warehouse->getNomUrl(1) : '').'</td></tr>';
+	}
+	print '<tr><td>'.$langs->trans('SellingPrice').'</td><td>'.price(fastproductPrice($parent, $basetype)).' '.$basetypelabel.'</td></tr>';
+	if ($showbarcode) {
+		print '<tr><td>'.$langs->trans('BarcodeValue').'</td><td>'.dol_escape_htmltag($parent->barcode).'</td></tr>';
+	}
+	print '</table>';
+	print dol_get_fiche_end();
+	print '<p><a href="'.DOL_URL_ROOT.'/product/card.php?id='.((int) $parent->id).'">'.$langs->trans('Card').'</a></p>';
+
+	// Quantity and price per variant
+	print load_fiche_titre($langs->trans('QuickCreateStockAndPrices'), '', '');
+	print '<form action="'.$_SERVER['PHP_SELF'].'?id='.((int) $parent->id).'" method="POST" name="formstock">';
+	print '<input type="hidden" name="token" value="'.newToken().'">';
+	print '<input type="hidden" name="action" value="savestock">';
+	print '<input type="hidden" name="id" value="'.((int) $parent->id).'">';
+
+	// Keep the entered values when the save failed
+	$postedqty = $action == 'savestock' ? GETPOST('qty', 'array') : array();
+	$postedprice = $action == 'savestock' ? GETPOST('price', 'array') : array();
+
+	print '<div class="div-table-responsive-no-min">';
+	print '<table class="noborder centpercent">';
+	print '<tr class="liste_titre">';
+	print '<td>'.$langs->trans('QuickCreateVariant').'</td>';
+	if ($showstock) {
+		print '<td class="right">'.$langs->trans('QuickCreateCurrentStock').'</td>';
+		print '<td class="right">'.$langs->trans('QuickCreateQuantityToAdd').'</td>';
+	}
+	print '<td class="right">'.$langs->trans('SellingPrice').' ('.$basetypelabel.')</td>';
+	print '</tr>';
+
+	foreach ($rows as $productid => $row) {
+		$rowproduct = $row['product'];
+		print '<tr class="oddeven">';
+		print '<td>'.dol_escape_htmltag($row['label']).' <span class="opacitymedium small">'.dol_escape_htmltag($rowproduct->ref).'</span></td>';
+		if ($showstock) {
+			$rowproduct->load_stock();
+			$stock = isset($rowproduct->stock_warehouse[$warehouseid]) ? $rowproduct->stock_warehouse[$warehouseid]->real : 0;
+			print '<td class="right">'.price2num($stock, 'MS').'</td>';
+			$qty = isset($postedqty[$productid]) ? $postedqty[$productid] : '';
+			print '<td class="right"><input type="text" inputmode="decimal" name="qty['.((int) $productid).']" class="maxwidth75 right" value="'.dol_escape_htmltag($qty).'"'.($canaddstock ? '' : ' disabled').'></td>';
+		}
+		$price = isset($postedprice[$productid]) ? $postedprice[$productid] : price(fastproductPrice($rowproduct, $basetype));
+		print '<td class="right"><input type="text" inputmode="decimal" name="price['.((int) $productid).']" class="maxwidth100 right" value="'.dol_escape_htmltag($price).'"'.($caneditprice ? '' : ' disabled').'></td>';
+		print '</tr>';
+	}
+
+	print '</table>';
+	print '</div>';
+
+	print '<div class="center">';
+	print '<input type="submit" class="button button-save" value="'.$langs->trans('Save').'">';
+	print ' <a class="button" href="'.$_SERVER['PHP_SELF'].'">'.$langs->trans('QuickCreateAnother').'</a>';
+	print '</div>';
+	print '</form>';
 
 	llxFooter();
 	$db->close();

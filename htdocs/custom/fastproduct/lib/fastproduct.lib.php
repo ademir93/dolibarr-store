@@ -186,3 +186,180 @@ function fastproductCreate($db, $user, $product, array $combinations, array &$er
 	$db->commit();
 	return $id;
 }
+
+/**
+ * Rows of step 2: one per variant, or one for the product itself when it has no variant.
+ *
+ * @param	DoliDB		$db			Database handler
+ * @param	Product		$parent		Parent product
+ * @return	array<int,array{product:Product,comb:?ProductCombination,label:string}>|int	Rows indexed by product id, or -1 on error
+ */
+function fastproductGetRows($db, $parent)
+{
+	require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination.class.php';
+	require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination2ValuePair.class.php';
+	require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttributeValue.class.php';
+
+	$prodcomb = new ProductCombination($db);
+	$combinations = $prodcomb->fetchAllByFkProductParent($parent->id);
+	if (!is_array($combinations)) {
+		return -1;
+	}
+	if (empty($combinations)) {
+		return array((int) $parent->id => array('product' => $parent, 'comb' => null, 'label' => (string) $parent->label));
+	}
+
+	// Creation order follows the order of the attribute values (S, M, L, XL). Sorting by ref would not.
+	usort($combinations, function ($a, $b) {
+		return (int) $a->id <=> (int) $b->id;
+	});
+
+	$rows = array();
+	$pair = new ProductCombination2ValuePair($db);
+	foreach ($combinations as $combination) {
+		$child = new Product($db);
+		if ($child->fetch($combination->fk_product_child) <= 0) {
+			return -1;
+		}
+		$pairs = $pair->fetchByFkCombination($combination->id);
+		if (!is_array($pairs)) {
+			return -1;
+		}
+		$values = array();
+		foreach ($pairs as $valuepair) {
+			$value = new ProductAttributeValue($db);
+			if ($value->fetch($valuepair->fk_prod_attr_val) > 0) {
+				$values[] = $value->value;
+			}
+		}
+		$rows[(int) $child->id] = array('product' => $child, 'comb' => $combination, 'label' => implode(' / ', $values));
+	}
+
+	return $rows;
+}
+
+/**
+ * Selling price of a product in the given price base type.
+ *
+ * @param	Product		$product		Product
+ * @param	string		$basetype		'HT' or 'TTC'
+ * @return	float
+ */
+function fastproductPrice($product, $basetype)
+{
+	return (float) price2num($basetype == 'TTC' ? $product->price_ttc : $product->price, 'MU');
+}
+
+/**
+ * Add the entered quantities to the default warehouse of the parent and save the changed prices.
+ * All rows are validated first, then written in a single transaction.
+ *
+ * @param	DoliDB		$db			Database handler
+ * @param	User		$user		User
+ * @param	Product		$parent		Parent product
+ * @param	array<int,array{product:Product,comb:?ProductCombination,label:string}>	$rows	Rows from fastproductGetRows()
+ * @param	array<mixed>	$qtys		Posted quantities indexed by product id
+ * @param	array<mixed>	$prices		Posted prices indexed by product id
+ * @param	string[]	$errors		Filled with error messages
+ * @return	int						1 if OK, -1 on error
+ */
+function fastproductSaveStockAndPrices($db, $user, $parent, array $rows, array $qtys, array $prices, array &$errors)
+{
+	global $langs;
+
+	// Posted ids must be rows of this parent
+	foreach (array_merge(array_keys($qtys), array_keys($prices)) as $postedid) {
+		if (!isset($rows[$postedid])) {
+			$errors[] = $langs->trans('ErrorQuickCreateUnknownProduct', (int) $postedid);
+			return -1;
+		}
+	}
+
+	$basetype = $parent->price_base_type == 'TTC' ? 'TTC' : 'HT';
+	$warehouseid = (int) $parent->fk_default_warehouse;
+
+	$newqtys = array();
+	$newprices = array();
+	foreach ($rows as $productid => $row) {
+		$qty = isset($qtys[$productid]) && is_string($qtys[$productid]) ? trim($qtys[$productid]) : '';
+		if ($qty !== '') {
+			if (!preg_match('/^\d+([.,]\d+)?$/', $qty)) {
+				$errors[] = $row['label'].': '.$langs->trans('ErrorFieldFormat', $langs->transnoentitiesnoconv('Quantity'));
+			} elseif ((float) price2num($qty, 'MS') > 0) {
+				$newqtys[$productid] = (float) price2num($qty, 'MS');
+			}
+		}
+
+		// An empty price keeps the current price
+		$price = isset($prices[$productid]) && is_string($prices[$productid]) ? trim($prices[$productid]) : '';
+		if ($price !== '') {
+			if (!preg_match('/^\d[\d\s.,]*$/', $price)) {
+				$errors[] = $row['label'].': '.$langs->trans('ErrorFieldFormat', $langs->transnoentitiesnoconv('SellingPrice'));
+			} elseif ((float) price2num($price, 'MU') !== fastproductPrice($row['product'], $basetype)) {
+				$newprices[$productid] = (float) price2num($price, 'MU');
+			}
+		}
+	}
+
+	if (!empty($newqtys)) {
+		if (!isModEnabled('stock') || !$user->hasRight('stock', 'mouvement', 'creer')) {
+			$errors[] = $langs->trans('NotEnoughPermissions');
+		} elseif ($warehouseid <= 0) {
+			$errors[] = $langs->trans('ErrorFieldRequired', $langs->transnoentitiesnoconv('Warehouse'));
+		}
+	}
+	// Price levels are out of scope of this page
+	if (!empty($newprices) && getDolGlobalString('PRODUIT_MULTIPRICES')) {
+		$errors[] = $langs->trans('ErrorQuickCreateMultiprices');
+	}
+	if (!empty($errors)) {
+		return -1;
+	}
+
+	$inventorycode = 'FASTPRODUCT-'.dol_print_date(dol_now(), '%Y%m%d%H%M%S');
+
+	$db->begin();
+
+	foreach ($rows as $productid => $row) {
+		$product = $row['product'];
+
+		if (isset($newprices[$productid])) {
+			$newprice = $newprices[$productid];
+			$comb = $row['comb'];
+			if ($comb !== null) {
+				// Store the price as an impact on the parent price, so a later parent price change keeps it
+				$comb->variation_price = $newprice - fastproductPrice($parent, $basetype);
+				$comb->variation_price_percentage = 0;
+				$result = $comb->update($user);
+				// update() does not report a failed child price update, so read the price again
+				$check = new Product($db);
+				if ($result < 0 || $check->fetch($productid) <= 0 || fastproductPrice($check, $basetype) !== $newprice) {
+					$errors[] = $row['label'].': '.$langs->trans($comb->error ? $comb->error : 'Error');
+				}
+			} else {
+				// Pass the current values, otherwise updatePrice() resets them
+				$minprice = $basetype == 'TTC' ? $product->price_min_ttc : $product->price_min;
+				$localtaxes = array($product->localtax1_type, $product->localtax1_tx, $product->localtax2_type, $product->localtax2_tx);
+				if ($product->updatePrice($newprice, $basetype, $user, $product->tva_tx, $minprice, 0, $product->tva_npr, $product->price_by_qty, 0, $localtaxes, (string) $product->default_vat_code) <= 0) {
+					$errors[] = $row['label'].': '.$langs->trans($product->error ? $product->error : 'Error');
+				}
+			}
+		}
+
+		if (empty($errors) && isset($newqtys[$productid])) {
+			// Fetch again: a price update above changes the stored product
+			$stockproduct = new Product($db);
+			if ($stockproduct->fetch($productid) <= 0 || $stockproduct->correct_stock($user, $warehouseid, $newqtys[$productid], 0, $langs->transnoentitiesnoconv('QuickCreateInitialStock'), 0, $inventorycode) <= 0) {
+				$errors[] = $row['label'].': '.$langs->trans($stockproduct->error ? $stockproduct->error : 'Error');
+			}
+		}
+
+		if (!empty($errors)) {
+			$db->rollback();
+			return -1;
+		}
+	}
+
+	$db->commit();
+	return 1;
+}
