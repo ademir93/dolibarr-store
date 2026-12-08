@@ -1043,6 +1043,9 @@ PrintingDriverDesc
 MYSTORE_POSBIND_CATEGORY
 MYSTORE_POSBIND_WAREHOUSES
 MyStoreArea
+MyStorePosBindCategoryNotFound
+MyStorePosBindDone
+MyStorePosBindNotConfigured
 MyStorePosBindStoreTitle
 MyStoreReceiptThanks
 MyStoreRefund
