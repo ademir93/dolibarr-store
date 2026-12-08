@@ -1,0 +1,16 @@
+# Language file - Source file is en_US - mystore
+# Serbian (Latin). Keys missing here fall back to en_US.
+
+#
+# POS Bind Store (scheduled job)
+#
+MyStorePosBindStoreTitle = POS vezivanje prodavnice
+MyStorePosBindStore = MyStore - POS vezivanje prodavnice
+MyStorePosBindStoreComment = Dodeljuje izabranu POS kategoriju svim proizvodima koji imaju zalihu u izabranim magacinima (podešavanja MyStore modula).
+MYSTORE_POSBIND_CATEGORY = POS kategorija
+MYSTORE_POSBIND_CATEGORYTooltip = Kategorija proizvoda koju planirani zadatak dodaje proizvodima. Postojeće kategorije ostaju.
+MYSTORE_POSBIND_WAREHOUSES = Magacini
+MYSTORE_POSBIND_WAREHOUSESTooltip = Proizvodi sa zalihom većom od 0 u nekom od ovih magacina dobijaju POS kategoriju.
+MyStorePosBindNotConfigured = POS vezivanje prodavnice nije podešeno (izaberite kategoriju i bar jedan magacin na stranici podešavanja MyStore modula).
+MyStorePosBindCategoryNotFound = POS vezivanje prodavnice: kategorija proizvoda %s nije pronađena.
+MyStorePosBindDone = %s proizvod(a) povezano sa kategorijom "%s".
