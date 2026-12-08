@@ -86,8 +86,29 @@ if (!class_exists('FormSetup')) {
 }
 $formSetup = new FormSetup($db);
 
-// Add setup parameters here
-// Example: $formSetup->newItem('MYSTORE_MYPARAM1')->defaultFieldValue = 'default';
+// POS Bind Store: scheduled job that links every product stocked in the selected
+// warehouses to one product category (the category the TakePOS terminal shows).
+$formSetup->newItem('MyStorePosBindStoreTitle')->setAsTitle();
+
+// Labels and tooltips come from the lang keys <CONFKEY> and <CONFKEY>Tooltip.
+$formSetup->newItem('MYSTORE_POSBIND_CATEGORY')->setAsCategory('product');
+
+$warehouseOptions = array();
+$sql = "SELECT rowid, ref, lieu FROM ".MAIN_DB_PREFIX."entrepot";
+$sql .= " WHERE entity IN (".getEntity('stock').")";
+$sql .= " AND statut = 1";
+$sql .= " ORDER BY ref ASC";
+$resql = $db->query($sql);
+if ($resql) {
+	while ($obj = $db->fetch_object($resql)) {
+		$warehouseOptions[(string) $obj->rowid] = $obj->ref.($obj->lieu ? ' - '.$obj->lieu : '');
+	}
+	$db->free($resql);
+} else {
+	dol_print_error($db);
+}
+
+$formSetup->newItem('MYSTORE_POSBIND_WAREHOUSES')->setAsMultiSelect($warehouseOptions);
 
 $setupnotempty += count($formSetup->items);
 

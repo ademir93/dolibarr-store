@@ -137,7 +137,22 @@ class modMyStore extends DolibarrModules
 		$this->boxes = array();
 
 		// Cronjobs
-		$this->cronjobs = array();
+		$this->cronjobs = array(
+			0 => array(
+				'label'         => 'MyStorePosBindStore',
+				'jobtype'       => 'method',
+				'class'         => '/mystore/class/mystorecron.class.php',
+				'objectname'    => 'MyStoreCron',
+				'method'        => 'posBindStore',
+				'parameters'    => '',
+				'comment'       => 'MyStorePosBindStoreComment',
+				'frequency'     => 1,
+				'unitfrequency' => 3600,
+				'status'        => 1,
+				'test'          => 'isModEnabled("mystore") && isModEnabled("categorie") && isModEnabled("stock")',
+				'priority'      => 50,
+			),
+		);
 
 		// Permissions
 		$this->rights = array();

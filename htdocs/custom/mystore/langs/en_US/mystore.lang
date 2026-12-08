@@ -46,3 +46,17 @@ MyStoreRefundErrorSourceInvoice = Source invoice cannot be refunded
 # TakePOS receipt (Epson TM-T20)
 #
 MyStoreReceiptThanks = Thank you for your purchase!
+
+#
+# POS Bind Store (scheduled job)
+#
+MyStorePosBindStoreTitle = POS Bind Store
+MyStorePosBindStore = MyStore - POS Bind Store
+MyStorePosBindStoreComment = Links every product with stock in the selected warehouses to the selected POS category (MyStore setup page).
+MYSTORE_POSBIND_CATEGORY = POS category
+MYSTORE_POSBIND_CATEGORYTooltip = Product category the scheduled job adds to products. Existing categories are kept.
+MYSTORE_POSBIND_WAREHOUSES = Warehouses
+MYSTORE_POSBIND_WAREHOUSESTooltip = Products with stock above 0 in one of these warehouses get the POS category.
+MyStorePosBindNotConfigured = POS Bind Store is not configured (select a category and at least one warehouse on the MyStore setup page).
+MyStorePosBindCategoryNotFound = POS Bind Store: product category %s not found.
+MyStorePosBindDone = %s product(s) linked to category "%s".
