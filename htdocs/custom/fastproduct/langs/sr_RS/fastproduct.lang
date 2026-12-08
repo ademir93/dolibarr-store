@@ -1,0 +1,25 @@
+# Translation file for Fast Product module - Serbian (Latin)
+
+# Module
+ModuleFastProductName = Brzi unos proizvoda
+ModuleFastProductDesc = Kreiranje proizvoda i njegovih varijanti kroz jednu kratku formu
+
+# Quick Create page
+QuickCreate = Brzo kreiranje
+QuickCreateTitle = Brzo kreiranje proizvoda
+Variations = Varijacije
+VariationsHelp = Za svaku kombinaciju izabranih vrednosti kreira se jedna varijanta
+QuickCreateStockAndPrices = Zalihe i cene
+QuickCreateInitialStock = Početne zalihe (brzo kreiranje)
+ErrorTooManyCombinations = Previše kombinacija (%s). Maksimum je %s.
+QuickCreateProductCreated = Proizvod %s je kreiran, broj varijanti: %s
+QuickCreateAnother = Kreiraj još jedan proizvod
+QuickEdit = Brza izmena
+QuickCreateAdvanced = Napredno kreiranje
+QuickCreateVariant = Varijanta
+QuickCreateCurrentStock = Trenutne zalihe
+QuickCreateQuantityToAdd = Količina za dodavanje
+QuickCreateSaved = Zalihe i cene su sačuvane
+ErrorQuickCreateNotAParent = Ovaj proizvod je varijanta. Otvorite brzo kreiranje na osnovnom proizvodu.
+ErrorQuickCreateUnknownProduct = Proizvod %s nije varijanta ovog proizvoda
+ErrorQuickCreateMultiprices = Cene se ovde ne mogu menjati kada su uključeni nivoi cena

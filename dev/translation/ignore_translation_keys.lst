@@ -1117,3 +1117,23 @@ NopCommerceTransferCanceled
 NopCommerceTransfers
 NopCommerceVariantValueRequired
 NopCommerceWebshopWarehouseNotSet
+
+# htdocs/custom/fastproduct/ (Fast Product module): same cause as the
+# MyStore block above - keys are defined in
+# htdocs/custom/fastproduct/langs/*/*.lang, outside this script's LANG_DIR.
+ErrorQuickCreateMultiprices
+ErrorQuickCreateUnknownProduct
+ErrorTooManyCombinations
+QuickCreateAdvanced
+QuickCreateAnother
+QuickCreateCurrentStock
+QuickCreateInitialStock
+QuickCreateProductCreated
+QuickCreateQuantityToAdd
+QuickCreateSaved
+QuickCreateStockAndPrices
+QuickCreateTitle
+QuickCreateVariant
+QuickEdit
+Variations
+VariationsHelp

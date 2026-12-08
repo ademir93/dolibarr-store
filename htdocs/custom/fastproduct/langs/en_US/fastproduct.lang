@@ -1,0 +1,25 @@
+# Translation file for Fast Product module
+
+# Module
+ModuleFastProductName = Fast Product
+ModuleFastProductDesc = Create a product and its variants from one short form
+
+# Quick Create page
+QuickCreate = Quick Create
+QuickCreateTitle = Quick create product
+Variations = Variations
+VariationsHelp = One variant is created for each combination of the selected values
+QuickCreateStockAndPrices = Stock and prices
+QuickCreateInitialStock = Initial stock (Quick Create)
+ErrorTooManyCombinations = Too many combinations (%s). The maximum is %s.
+QuickCreateProductCreated = Product %s created with %s variant(s)
+QuickCreateAnother = Create another product
+QuickEdit = Quick Edit
+QuickCreateAdvanced = Advanced create
+QuickCreateVariant = Variant
+QuickCreateCurrentStock = Current stock
+QuickCreateQuantityToAdd = Quantity to add
+QuickCreateSaved = Stock and prices saved
+ErrorQuickCreateNotAParent = This product is a variant. Open Quick Create on its parent product.
+ErrorQuickCreateUnknownProduct = Product %s is not a variant of this product
+ErrorQuickCreateMultiprices = Prices cannot be changed here when price levels are enabled
