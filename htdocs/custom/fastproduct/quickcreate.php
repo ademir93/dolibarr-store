@@ -133,7 +133,8 @@ if ($id > 0) {
 
 if ($action == 'savestock' && $parent !== null && $parenterror === '') {
 	$errors = array();
-	if (fastproductSaveStockAndPrices($db, $user, $parent, $rows, GETPOST('qty', 'array'), GETPOST('price', 'array'), $errors) > 0) {
+	$barcodes = ($createbarcode && $showbarcode) ? GETPOST('barcode', 'array:alphanohtml') : array();
+	if (fastproductSaveStockAndPrices($db, $user, $parent, $rows, GETPOST('qty', 'array'), GETPOST('price', 'array'), $barcodes, $errors) > 0) {
 		setEventMessages($langs->trans('QuickCreateSaved'), null, 'mesgs');
 		$urlsaved = $_SERVER['PHP_SELF'].'?id='.((int) $parent->id);
 		if ($backtopage) {
@@ -285,7 +286,7 @@ $object->type = Product::TYPE_PRODUCT;
 
 llxHeader('', $langs->trans('QuickCreateTitle'), '', '', 0, 0, '', '', '', 'mod-fastproduct page-quickcreate');
 
-// Step 2: quantity and price per variant
+// Step 2: quantity, price and barcode per variant
 if ($id > 0) {
 	if ($parenterror !== '') {
 		print '<div class="error">'.$langs->trans($parenterror).'</div>';
@@ -320,7 +321,7 @@ if ($id > 0) {
 	print dol_get_fiche_end();
 	print '<p><a href="'.DOL_URL_ROOT.'/product/card.php?id='.((int) $parent->id).'">'.$langs->trans('Card').'</a></p>';
 
-	// Quantity and price per variant
+	// Quantity, price and barcode per variant
 	print load_fiche_titre($langs->trans('QuickCreateStockAndPrices'), '', '');
 	print '<form action="'.$_SERVER['PHP_SELF'].'?id='.((int) $parent->id).'" method="POST" name="formstock">';
 	print '<input type="hidden" name="token" value="'.newToken().'">';
@@ -331,6 +332,15 @@ if ($id > 0) {
 	// Keep the entered values when the save failed
 	$postedqty = $action == 'savestock' ? GETPOST('qty', 'array') : array();
 	$postedprice = $action == 'savestock' ? GETPOST('price', 'array') : array();
+	$postedbarcode = $action == 'savestock' ? GETPOST('barcode', 'array:alphanohtml') : array();
+
+	// Helper field, not posted: its value is copied to the quantity of each variant
+	if ($canaddstock && count($rows) > 1 && !empty($conf->use_javascript_ajax)) {
+		print '<div class="marginbottomonly">';
+		print '<label for="qtyforall">'.$langs->trans('QuickCreateQuantityForAll').'</label> ';
+		print '<input type="text" inputmode="decimal" id="qtyforall" class="maxwidth75 right" autocomplete="off">';
+		print '</div>';
+	}
 
 	print '<div class="div-table-responsive-no-min">';
 	print '<table class="noborder centpercent">';
@@ -339,6 +349,9 @@ if ($id > 0) {
 	if ($showstock) {
 		print '<td class="right">'.$langs->trans('QuickCreateCurrentStock').'</td>';
 		print '<td class="right">'.$langs->trans('QuickCreateQuantityToAdd').'</td>';
+	}
+	if ($showbarcode) {
+		print '<td>'.$langs->trans('BarcodeValue').'</td>';
 	}
 	print '<td class="right">'.$langs->trans('SellingPrice').' ('.$basetypelabel.')</td>';
 	print '</tr>';
@@ -354,6 +367,10 @@ if ($id > 0) {
 			$qty = isset($postedqty[$productid]) ? $postedqty[$productid] : '';
 			print '<td class="right"><input type="text" inputmode="decimal" name="qty['.((int) $productid).']" class="maxwidth75 right" value="'.dol_escape_htmltag($qty).'"'.($canaddstock ? '' : ' disabled').'></td>';
 		}
+		if ($showbarcode) {
+			$barcode = isset($postedbarcode[$productid]) ? $postedbarcode[$productid] : $rowproduct->barcode;
+			print '<td class="nowraponall">'.img_picto('', 'barcode', 'class="pictofixedwidth"').'<input type="text" name="barcode['.((int) $productid).']" class="maxwidth150 variantbarcode" maxlength="180" autocomplete="off" value="'.dol_escape_htmltag($barcode).'"'.($createbarcode ? '' : ' disabled').'></td>';
+		}
 		$price = isset($postedprice[$productid]) ? $postedprice[$productid] : price(fastproductPrice($rowproduct, $basetype));
 		print '<td class="right"><input type="text" inputmode="decimal" name="price['.((int) $productid).']" class="maxwidth100 right" value="'.dol_escape_htmltag($price).'"'.($caneditprice ? '' : ' disabled').'></td>';
 		print '</tr>';
@@ -367,6 +384,28 @@ if ($id > 0) {
 	print ' <a class="button" href="'.$_SERVER['PHP_SELF'].($backtopage ? '?backtopage='.urlencode($backtopage) : '').'">'.$langs->trans('QuickCreateAnother').'</a>';
 	print '</div>';
 	print '</form>';
+
+	if (!empty($conf->use_javascript_ajax)) {
+		print '<script>
+		jQuery(function($) {
+			$("#qtyforall").on("input", function() {
+				$("form[name=formstock] input[name^=\'qty[\']:enabled").val(this.value);
+			}).on("keydown", function(e) {
+				if (e.key === "Enter") {
+					e.preventDefault();
+				}
+			});
+			// A barcode scanner ends with Enter: go to the next variant instead of submitting the form
+			$(".variantbarcode").on("keydown", function(e) {
+				if (e.key === "Enter") {
+					e.preventDefault();
+					var fields = $(".variantbarcode:enabled");
+					fields.eq(fields.index(this) + 1).trigger("focus").trigger("select");
+				}
+			});
+		});
+		</script>';
+	}
 
 	llxFooter();
 	$db->close();
