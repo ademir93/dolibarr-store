@@ -1,0 +1,106 @@
+# Copyright (C) 2026 Demir Agovic
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+# Module
+ModuleDoliShopifyName = Doli-Shopify
+ModuleDoliShopifyDesc = Two-way synchronisation of collections, products, variants and stock with a Shopify store
+DoliShopifyDescription = Synchronisation with a Shopify store
+DoliShopifyDescriptionLong = Doli-Shopify keeps the collections, products, variants, metafields and stock of one Shopify store in sync with Dolibarr.
+
+# Permissions
+Permission500401 = Read the Shopify sync log
+Permission500402 = Configure Shopify sync and run manual sync
+
+# Menu and pages
+DoliShopifySyncLog = Shopify sync log
+DoliShopifyCronSync = Doli-Shopify sync
+DoliShopifyCronSyncComment = Two-way delta sync with Shopify (every minute)
+DoliShopifySyncBusy = A sync run is in progress. Try again in a moment.
+DoliShopifyDirection = Direction
+DoliShopifyErrorsOnly = Errors only
+DoliShopifyCreated = Created
+DoliShopifyUpdated = Updated
+DoliShopifyMessage = Message
+DoliShopifyNoLog = No sync run matches
+DoliShopifyLinksInError = Links in error
+DoliShopifyNoLinkInError = No link in error
+DoliShopifyShopifyId = Shopify id
+DoliShopifyRetryErrors = Retry all
+DoliShopifyRetryHelp = The next run pushes these items again. Dolibarr data overwrites Shopify data.
+DoliShopifyRetryMarked = %s item(s) marked for retry
+DoliShopifySetup = Doli-Shopify setup
+DoliShopifyAbout = About Doli-Shopify
+
+# Product extrafields
+ShopifyVendor = Shopify vendor
+ShopifyProductType = Shopify product type
+ShopifyTags = Shopify tags
+ShopifyHandle = Shopify handle
+ShopifySeoTitle = Shopify SEO title
+ShopifySeoDesc = Shopify SEO description
+
+# Setup page
+DOLISHOPIFY_SHOP_DOMAIN = Shop domain
+DOLISHOPIFY_SHOP_DOMAINTooltip = Your store domain, for example mystore.myshopify.com
+DOLISHOPIFY_API_VERSION = Admin API version
+DOLISHOPIFY_API_VERSIONTooltip = Format YYYY-MM, for example 2026-07
+DOLISHOPIFY_AUTH_MODE = Authentication mode
+DOLISHOPIFY_AUTH_MODETooltip = Access token: Admin API token (shpat_...) of a custom app. Client credentials: client ID and secret of an app created in the Shopify Dev Dashboard.
+DOLISHOPIFY_ACCESS_TOKEN = Admin API access token
+DOLISHOPIFY_ACCESS_TOKENTooltip = Used in mode Access token. Stored encrypted. Leave empty to keep the stored value.
+DOLISHOPIFY_CLIENT_ID = Client ID
+DOLISHOPIFY_CLIENT_IDTooltip = Used in mode Client credentials
+DOLISHOPIFY_CLIENT_SECRET = Client secret
+DOLISHOPIFY_CLIENT_SECRETTooltip = Used in mode Client credentials. Stored encrypted. Leave empty to keep the stored value.
+DOLISHOPIFY_LOCATION_ID = Shopify location
+DOLISHOPIFY_LOCATION_IDTooltip = Location whose inventory is synchronised with the Shopify warehouse
+DOLISHOPIFY_SIZE_ATTRIBUTE_ID = Size attribute
+DOLISHOPIFY_SIZE_ATTRIBUTE_IDTooltip = Dolibarr attribute mapped to the Shopify option Size
+DOLISHOPIFY_COLOR_ATTRIBUTE_ID = Color attribute
+DOLISHOPIFY_COLOR_ATTRIBUTE_IDTooltip = Dolibarr attribute mapped to the Shopify option Color
+DOLISHOPIFY_PRICE_LEVEL = Price level
+DOLISHOPIFY_PRICE_LEVELTooltip = Dolibarr price level pushed to Shopify (price excluding tax)
+DOLISHOPIFY_CRON_ENABLED = Enable cron sync
+DOLISHOPIFY_CRON_ENABLEDTooltip = Run the two-way delta sync from the Dolibarr scheduled jobs
+DoliShopifyAuthToken = Access token
+DoliShopifyAuthClientCredentials = Client credentials
+DoliShopifySecretStored = Stored (leave empty to keep)
+DoliShopifySecretRemove = Remove
+DoliShopifyLocationAfterTest = Available after a successful connection test
+DoliShopifyTestConnection = Test connection
+DoliShopifyConnectionStatus = Connection status
+DoliShopifyShopName = Shop
+DoliShopifyErrorShopDomain = Invalid shop domain. Expected mystore.myshopify.com
+DoliShopifyErrorApiVersion = Invalid API version. Expected format YYYY-MM
+DoliShopifyTestFailed = Connection failed: %s
+DoliShopifyTestOk = Connected to Shopify store %s (currency %s)
+DoliShopifyWarehouseCreated = Warehouse "Shopify (%s)" created
+DoliShopifyWarnTaxesIncluded = The Shopify store has "All prices include tax" on. Prices are pushed excluding tax, so Shopify would read them as tax included. Turn this setting off in Shopify.
+DoliShopifyWarnCurrency = The Shopify currency (%s) differs from the Dolibarr currency (%s). Prices are pushed without conversion.
+DoliShopifyWarnWarehouseMissing = The linked warehouse no longer exists. Clear constant DOLISHOPIFY_WAREHOUSE_ID to create a new one.
+DoliShopifyWarnLocationNoLongerExists = The saved Shopify location is no longer active in the shop. Select another location.
+DoliShopifySyncCollections = Sync collections
+DoliShopifyFullResync = Ignore last sync date (full re-pull)
+DoliShopifyCollectionsSynced = Collections synced: %s created, %s updated
+DoliShopifyCollectionsSyncFailed = Collections sync finished with errors: %s created, %s updated, %s errors
+DoliShopifySyncAllProducts = Sync all products
+DoliShopifyFullSyncRequested = Full product sync requested. It starts with the next scheduled run, or use "Check now".
+DoliShopifyFullSyncWaiting = Requested, waiting for the next scheduled run
+DoliShopifyFullSyncNever = No full sync yet
+DoliShopifyFullSyncCounts = %s created, %s updated, %s errors
+DoliShopifyFullSyncCheckNow = Check now
+DoliShopifyFullSyncRunning = Shopify is still preparing the export. Check again in a moment.
+DoliShopifyFullSyncDone = Full product sync done: %s created, %s updated, %s skipped (changed in Dolibarr), %s errors
+DoliShopifyFullSyncFailed = Full product sync failed
