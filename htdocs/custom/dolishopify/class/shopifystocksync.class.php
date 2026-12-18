@@ -44,6 +44,8 @@ require_once dirname(__FILE__).'/dolishopifysync.class.php';
 class ShopifyStockSync
 {
 	const CURSOR_CONSTANT = 'DOLISHOPIFY_ORDERS_CURSOR';
+	/** Orders created before this time are already part of the imported stock */
+	const START_CONSTANT = 'DOLISHOPIFY_ORDERS_START';
 	const WAREHOUSE_CONSTANT = 'DOLISHOPIFY_WAREHOUSE_ID';
 	const PAGE_SIZE = 50;
 
@@ -101,14 +103,16 @@ class ShopifyStockSync
 
 		$cursor = $this->getSetting(self::CURSOR_CONSTANT);
 		if ($cursor === '') {
-			$this->setSetting(self::CURSOR_CONSTANT, gmdate('Y-m-d\TH:i:s\Z', $this->now()));
+			$now = gmdate('Y-m-d\TH:i:s\Z', $this->now());
+			$this->setSetting(self::START_CONSTANT, $now);
+			$this->setSetting(self::CURSOR_CONSTANT, $now);
 			return $this->finish($logId, $stats, 'Orders cursor initialised, older orders are not imported', false);
 		}
 
 		$query = 'query($first:Int!,$after:String,$query:String){ orders(first:$first, after:$after, query:$query, sortKey:UPDATED_AT){'
-			.' nodes{ id name updatedAt cancelledAt'
+			.' nodes{ id name createdAt updatedAt cancelledAt'
 			.' lineItems(first:250){ nodes{ id quantity variant{ id } } }'
-			.' refunds{ id refundLineItems(first:250){ nodes{ quantity restockType lineItem{ id variant{ id } } } } } }'
+			.' refunds{ id createdAt refundLineItems(first:250){ nodes{ quantity restockType lineItem{ id variant{ id } } } } } }'
 			.' pageInfo{ hasNextPage endCursor } } }';
 		$search = "updated_at:>='".$cursor."'";
 		$maxUpdated = $cursor;
@@ -152,7 +156,7 @@ class ShopifyStockSync
 	/**
 	 * Push the stock of variants flagged "stock" to the Shopify location. Max $limit rows.
 	 *
-	 * Uses inventorySetQuantities (name "available") with compareQuantity = last_stock_qty, so a sale
+	 * Uses inventorySetQuantities (name "available") with changeFromQuantity = last_stock_qty, so a sale
 	 * that Shopify took in between is never overwritten. On a mismatch the row stays dirty and gets
 	 * last_error: the next run pulls the orders first, which moves last_stock_qty, then retries.
 	 * A row without a known last_stock_qty is sent without comparison.
@@ -193,16 +197,13 @@ class ShopifyStockSync
 				$this->links->update($rowid, array('last_error' => null));
 				continue;
 			}
-			$line = array('inventoryItemId' => $row['shopify_inventory_item_gid'], 'locationId' => $location, 'quantity' => $qty);
-			$input = array('name' => 'available', 'reason' => 'correction', 'quantities' => array());
-			if ($known) {
-				$line['compareQuantity'] = (int) round((float) $row['last_stock_qty']);
-			} else {
-				$input['ignoreCompareQuantity'] = true;
-			}
-			$input['quantities'][] = $line;
+			// changeFromQuantity null = no comparison (no known value yet)
+			$line = array('inventoryItemId' => $row['shopify_inventory_item_gid'], 'locationId' => $location, 'quantity' => $qty,
+				'changeFromQuantity' => $known ? (int) round((float) $row['last_stock_qty']) : null);
+			$input = array('name' => 'available', 'reason' => 'correction', 'quantities' => array($line));
 
-			$res = $this->client->graphql('mutation($input:InventorySetQuantitiesInput!){ inventorySetQuantities(input:$input){ inventoryAdjustmentGroup{ id } userErrors{ field message code } } }', array('input' => $input));
+			$res = $this->client->graphql('mutation($input:InventorySetQuantitiesInput!,$key:String!){ inventorySetQuantities(input:$input) @idempotent(key:$key){ inventoryAdjustmentGroup{ id } userErrors{ field message code } } }',
+				array('input' => $input, 'key' => bin2hex(random_bytes(16))));
 			if ($res['ok']) {
 				$this->links->update($rowid, array('last_stock_qty' => $qty, 'last_pushed_at' => $this->now(), 'last_error' => null));
 				$this->links->clearDirty($rowid, ShopifyLink::DIRTY_STOCK);
@@ -211,7 +212,7 @@ class ShopifyStockSync
 			}
 			if (self::isCompareMismatch($res)) {
 				$stats['mismatch']++;
-				$msg = 'Stock changed in Shopify since the last sync (compareQuantity mismatch); retried after the next order pull';
+				$msg = 'Stock changed in Shopify since the last sync (compare quantity mismatch); retried after the next order pull';
 				$this->links->update($rowid, array('last_error' => $msg));
 				$messages[] = 'variant '.$row['fk_object'].': '.$msg;
 				continue;
@@ -232,7 +233,7 @@ class ShopifyStockSync
 	protected static function isCompareMismatch(array $res)
 	{
 		foreach ((array) ($res['userErrors'] ?? array()) as $e) {
-			if (($e['code'] ?? '') === 'COMPARE_QUANTITY_MISMATCH' || stripos((string) ($e['message'] ?? ''), 'compare quantity') !== false) {
+			if (in_array($e['code'] ?? '', array('CHANGE_FROM_QUANTITY_STALE', 'COMPARE_QUANTITY_STALE'), true)) {
 				return true;
 			}
 		}
@@ -287,7 +288,13 @@ class ShopifyStockSync
 
 			$r = DoliShopifySync::run(function () use ($node, $name, $warehouseId, $isNew, &$state, &$unknown) {
 				if ($isNew) {
-					$this->sellLines($node, $name, $warehouseId, $state, $unknown);
+					// An order older than the sync start is already in the imported stock: record it only
+					$start = $this->getSetting(self::START_CONSTANT);
+					$old = $start !== '' && !empty($node['createdAt']) && strcmp($node['createdAt'], $start) < 0;
+					$this->sellLines($node, $name, $warehouseId, $state, $unknown, !$old);
+					if ($old) {
+						$this->recordImported($node, $name, $warehouseId, $start, $state);
+					}
 				}
 				foreach ((array) ($node['refunds'] ?? array()) as $refund) {
 					$this->restockRefund($refund, $name, $warehouseId, $state);
@@ -320,9 +327,10 @@ class ShopifyStockSync
 	 * @param  int                 $warehouseId Warehouse
 	 * @param  array<string,mixed> $state       Order state (modified)
 	 * @param  string[]            $unknown     Unknown variants (modified)
+	 * @param  bool                $apply       False: record the sale without a stock movement
 	 * @return void
 	 */
-	protected function sellLines(array $node, $name, $warehouseId, array &$state, array &$unknown)
+	protected function sellLines(array $node, $name, $warehouseId, array &$state, array &$unknown, $apply = true)
 	{
 		$qtyByVariant = array();
 		foreach ((array) ($node['lineItems']['nodes'] ?? array()) as $line) {
@@ -331,7 +339,8 @@ class ShopifyStockSync
 			if ($qty <= 0) {
 				continue;
 			}
-			if ($vgid === '' || !$this->links->fetchByGid(ShopifyLink::TYPE_VARIANT, $vgid)) {
+			$link = $vgid === '' ? null : $this->links->fetchByGid(ShopifyLink::TYPE_VARIANT, $vgid);
+			if (!$link || !$this->productExists((int) $link['fk_object'])) {
 				$unknown[] = $vgid !== '' ? $vgid : 'line '.($line['id'] ?? '?');
 				continue;
 			}
@@ -340,8 +349,33 @@ class ShopifyStockSync
 		foreach ($qtyByVariant as $vgid => $qty) {
 			$link = $this->links->fetchByGid(ShopifyLink::TYPE_VARIANT, $vgid);
 			$productId = (int) $link['fk_object'];
-			$this->move($productId, $warehouseId, -$qty, 'Shopify order '.$name, $link, $state);
+			if ($apply) {
+				$this->move($productId, $warehouseId, -$qty, 'Shopify order '.$name, $link, $state);
+			}
 			$state['sold'][$vgid] = array('product' => $productId, 'qty' => $qty);
+		}
+	}
+
+	/**
+	 * Mark the refunds and the cancellation that happened before the sync start as already applied.
+	 *
+	 * @param  array<string,mixed> $node        Order node
+	 * @param  string              $name        Order name
+	 * @param  int                 $warehouseId Warehouse
+	 * @param  string              $start       Sync start (ISO 8601)
+	 * @param  array<string,mixed> $state       Order state (modified)
+	 * @return void
+	 */
+	protected function recordImported(array $node, $name, $warehouseId, $start, array &$state)
+	{
+		foreach ((array) ($node['refunds'] ?? array()) as $refund) {
+			if (!empty($refund['createdAt']) && strcmp($refund['createdAt'], $start) < 0) {
+				$this->restockRefund($refund, $name, $warehouseId, $state, false);
+			}
+		}
+		if (!empty($node['cancelledAt']) && strcmp($node['cancelledAt'], $start) < 0) {
+			$this->restockRemaining($name, $warehouseId, $state, false);
+			$state['cancelled'] = true;
 		}
 	}
 
@@ -352,9 +386,10 @@ class ShopifyStockSync
 	 * @param  string              $name        Order name
 	 * @param  int                 $warehouseId Warehouse
 	 * @param  array<string,mixed> $state       Order state (modified)
+	 * @param  bool                $apply       False: record without a stock movement
 	 * @return void
 	 */
-	protected function restockRefund(array $refund, $name, $warehouseId, array &$state)
+	protected function restockRefund(array $refund, $name, $warehouseId, array &$state, $apply = true)
 	{
 		$rid = (string) ($refund['id'] ?? '');
 		if ($rid === '' || isset($state['refunds'][$rid])) {
@@ -372,7 +407,7 @@ class ShopifyStockSync
 			$add[$vgid] = ($add[$vgid] ?? 0) + (float) $rl['quantity'];
 		}
 		foreach ($add as $vgid => $qty) {
-			$this->restock($vgid, $qty, 'Shopify refund '.$name, $warehouseId, $state);
+			$this->restock($vgid, $qty, 'Shopify refund '.$name, $warehouseId, $state, $apply);
 		}
 		$state['refunds'][$rid] = true;
 	}
@@ -383,12 +418,13 @@ class ShopifyStockSync
 	 * @param  string              $name        Order name
 	 * @param  int                 $warehouseId Warehouse
 	 * @param  array<string,mixed> $state       Order state (modified)
+	 * @param  bool                $apply       False: record without a stock movement
 	 * @return void
 	 */
-	protected function restockRemaining($name, $warehouseId, array &$state)
+	protected function restockRemaining($name, $warehouseId, array &$state, $apply = true)
 	{
 		foreach ($state['sold'] as $vgid => $s) {
-			$this->restock($vgid, $s['qty'], 'Shopify order '.$name.' cancelled', $warehouseId, $state);
+			$this->restock($vgid, $s['qty'], 'Shopify order '.$name.' cancelled', $warehouseId, $state, $apply);
 		}
 	}
 
@@ -400,20 +436,24 @@ class ShopifyStockSync
 	 * @param  string              $label       Movement label
 	 * @param  int                 $warehouseId Warehouse
 	 * @param  array<string,mixed> $state       Order state (modified)
+	 * @param  bool                $apply       False: record without a stock movement
 	 * @return void
 	 */
-	protected function restock($vgid, $qty, $label, $warehouseId, array &$state)
+	protected function restock($vgid, $qty, $label, $warehouseId, array &$state, $apply = true)
 	{
 		$remaining = $state['sold'][$vgid]['qty'] - ($state['restocked'][$vgid] ?? 0);
 		$qty = min($qty, $remaining);
 		if ($qty <= 0.0000001) {
 			return;
 		}
-		$link = $this->links->fetchByGid(ShopifyLink::TYPE_VARIANT, $vgid);
-		if (!$link) {
-			throw new RuntimeException('Variant link lost for '.$vgid);
+		$productId = (int) $state['sold'][$vgid]['product'];
+		if ($apply && $this->productExists($productId)) {
+			$link = $this->links->fetchByGid(ShopifyLink::TYPE_VARIANT, $vgid);
+			if (!$link) {
+				throw new RuntimeException('Variant link lost for '.$vgid);
+			}
+			$this->move($productId, $warehouseId, $qty, $label, $link, $state);
 		}
-		$this->move((int) $state['sold'][$vgid]['product'], $warehouseId, $qty, $label, $link, $state);
 		$state['restocked'][$vgid] = ($state['restocked'][$vgid] ?? 0) + $qty;
 	}
 
@@ -509,6 +549,16 @@ class ShopifyStockSync
 	{
 		global $conf;
 		return dolibarr_set_const($this->db, $name, $value, 'chaine', 0, '', $conf->entity) > 0;
+	}
+
+	/**
+	 * @param  int $id Product id
+	 * @return bool    False when the product was deleted in Dolibarr
+	 */
+	protected function productExists($id)
+	{
+		$resql = $this->db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."product WHERE rowid = ".((int) $id));
+		return $resql && $this->db->num_rows($resql) > 0;
 	}
 
 	/**
@@ -617,7 +667,16 @@ class ShopifyStockSync
 			$this->error = 'Product '.$productId.' not found';
 			return 0;
 		}
-		if ($p->correct_stock($this->user, $warehouseId, abs($diff), $diff > 0 ? 0 : 1, $label, 0, 'DOLISHOPIFY') <= 0) {
+		// The sale already happened in Shopify, so it is recorded even when Dolibarr forbids negative stock.
+		global $conf;
+		$disallow = $conf->global->STOCK_DISALLOW_NEGATIVE_TRANSFER ?? null;
+		$conf->global->STOCK_DISALLOW_NEGATIVE_TRANSFER = 0;
+		try {
+			$result = $p->correct_stock($this->user, $warehouseId, abs($diff), $diff > 0 ? 0 : 1, $label, 0, 'DOLISHOPIFY');
+		} finally {
+			$conf->global->STOCK_DISALLOW_NEGATIVE_TRANSFER = $disallow;
+		}
+		if ($result <= 0) {
 			$this->error = $p->error ?: implode(', ', $p->errors);
 			return 0;
 		}

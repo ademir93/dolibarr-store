@@ -36,6 +36,7 @@
 require_once dirname(__FILE__).'/shopifyclient.class.php';
 require_once dirname(__FILE__).'/shopifylink.class.php';
 require_once dirname(__FILE__).'/dolishopifysync.class.php';
+require_once dirname(__FILE__).'/shopifystocksync.class.php';
 
 /**
  * Class ShopifyProductSync
@@ -176,6 +177,21 @@ class ShopifyProductSync
 	}
 
 	/**
+	 * Make a Shopify text storable with a Dolibarr "utf8" (3 byte) database connection, which refuses
+	 * emoji and other 4 byte characters.
+	 *
+	 * @param  string $text Text from Shopify
+	 * @param  bool   $html True: keep the characters as HTML entities. False: drop them
+	 * @return string
+	 */
+	public static function dbText($text, $html)
+	{
+		return (string) preg_replace_callback('/[\x{10000}-\x{10FFFF}]/u', function ($m) use ($html) {
+			return $html ? mb_encode_numericentity($m[0], array(0x10000, 0x10FFFF, 0, 0x1FFFFF), 'UTF-8') : '';
+		}, $text);
+	}
+
+	/**
 	 * Flatten a product node plus its variant and metafield nodes into the structure used by applyProduct().
 	 *
 	 * @param  array<string,mixed>            $node     Product node
@@ -187,8 +203,8 @@ class ShopifyProductSync
 	{
 		$p = array(
 			'gid' => (string) $node['id'],
-			'title' => (string) ($node['title'] ?? ''),
-			'description' => (string) ($node['descriptionHtml'] ?? ''),
+			'title' => trim(self::dbText((string) ($node['title'] ?? ''), false)),
+			'description' => self::dbText((string) ($node['descriptionHtml'] ?? ''), true),
 			'status' => (string) ($node['status'] ?? 'ACTIVE'),
 			'vendor' => (string) ($node['vendor'] ?? ''),
 			'type' => (string) ($node['productType'] ?? ''),
@@ -200,6 +216,8 @@ class ShopifyProductSync
 			'options' => array(),
 			'variants' => array(),
 			'metafields' => array(),
+			// null: membership was not read, categories are left alone
+			'collections' => isset($node['collections']['nodes']) ? array_column($node['collections']['nodes'], 'id') : null,
 		);
 		foreach ((array) ($node['options'] ?? array()) as $o) {
 			$p['options'][] = array('name' => (string) $o['name'], 'values' => (array) ($o['values'] ?? array()));
@@ -247,6 +265,8 @@ class ShopifyProductSync
 	{
 		$sizeId = (int) $this->getSetting('DOLISHOPIFY_SIZE_ATTRIBUTE_ID');
 		$colorId = (int) $this->getSetting('DOLISHOPIFY_COLOR_ATTRIBUTE_ID');
+		$sizeName = mb_strtolower($this->optionName('DOLISHOPIFY_SIZE_OPTION_NAME', 'Size'));
+		$colorName = mb_strtolower($this->optionName('DOLISHOPIFY_COLOR_OPTION_NAME', 'Color'));
 		$mapped = array();
 		foreach ($p['options'] as $opt) {
 			$name = $opt['name'];
@@ -254,13 +274,13 @@ class ShopifyProductSync
 			foreach ($p['variants'] as $v) {
 				$distinct[$v['selected'][$name] ?? ''] = true;
 			}
-			$lower = strtolower(trim($name));
-			if ($lower === 'size' && $sizeId > 0) {
+			$lower = mb_strtolower(trim($name));
+			if ($lower === $sizeName && $sizeId > 0) {
 				$mapped[$name] = $sizeId;
-			} elseif ($lower === 'color' && $colorId > 0) {
+			} elseif ($lower === $colorName && $colorId > 0) {
 				$mapped[$name] = $colorId;
 			} elseif (count($distinct) > 1) {
-				$why = in_array($lower, array('size', 'color'), true) ? 'no Dolibarr attribute is chosen for it in the settings' : 'only Size and Color are synced';
+				$why = in_array($lower, array($sizeName, $colorName), true) ? 'no Dolibarr attribute is chosen for it in the settings' : 'only Size and Color are synced';
 				return array('ok' => false, 'mapped' => array(), 'error' => 'Option "'.$name.'" makes the variants differ but cannot be mapped ('.$why.')');
 			}
 		}
@@ -280,6 +300,19 @@ class ShopifyProductSync
 			}
 		}
 		return array('ok' => true, 'mapped' => $mapped, 'error' => '');
+	}
+
+	/**
+	 * Name of the Size or Color option in the Shopify store (for example "Veličina").
+	 *
+	 * @param  string $constant Setting
+	 * @param  string $default  Name used when the setting is empty
+	 * @return string
+	 */
+	protected function optionName($constant, $default)
+	{
+		$name = trim($this->getSetting($constant));
+		return $name !== '' ? $name : $default;
 	}
 
 	// ---- Queries -----------------------------------------------------------------------------
@@ -305,7 +338,8 @@ class ShopifyProductSync
 	{
 		return '{ products { edges { node { '.self::PRODUCT_FIELDS
 			.' variants { edges { node { '.$this->variantFields().' } } }'
-			.' metafields { edges { node { '.self::METAFIELD_FIELDS.' } } } } } } }';
+			.' metafields { edges { node { '.self::METAFIELD_FIELDS.' } } }'
+			.' collections { edges { node { id } } } } } } }';
 	}
 
 	/**
@@ -365,7 +399,8 @@ class ShopifyProductSync
 		$query = 'query($first:Int!,$after:String,$query:String){ products(first:$first, after:$after, query:$query, sortKey:UPDATED_AT){ nodes{ '
 			.self::PRODUCT_FIELDS
 			.' variants(first:'.self::VARIANT_PAGE_SIZE.'){ nodes{ '.$this->variantFields().' } pageInfo{ hasNextPage endCursor } }'
-			.' metafields(first:250){ nodes{ '.self::METAFIELD_FIELDS.' } } }'
+			.' metafields(first:250){ nodes{ '.self::METAFIELD_FIELDS.' } }'
+			.' collections(first:50){ nodes{ id } } }'
 			.' pageInfo{ hasNextPage endCursor } } }';
 		$after = null;
 		do {
@@ -483,6 +518,12 @@ class ShopifyProductSync
 			if (!$this->ensureMetafieldExtrafields()) {
 				$this->metafieldMap = array();
 			}
+			// Orders placed from now on are not in the imported stock
+			if ($this->getSetting(ShopifyStockSync::CURSOR_CONSTANT) === '') {
+				$now = gmdate('Y-m-d\TH:i:s\Z');
+				$this->setSetting(ShopifyStockSync::START_CONSTANT, $now);
+				$this->setSetting(ShopifyStockSync::CURSOR_CONSTANT, $now);
+			}
 			$start = $this->client->startBulkQuery($this->buildBulkQuery());
 			$logId = $this->logStart('full');
 			if (!$start['ok']) {
@@ -544,6 +585,7 @@ class ShopifyProductSync
 		$st->product = null;
 		$st->variants = array();
 		$st->metas = array();
+		$st->collections = array();
 		$st->done = 0;
 		$messages = array();
 
@@ -551,11 +593,13 @@ class ShopifyProductSync
 			if ($st->product === null) {
 				return;
 			}
+			$st->product['collections'] = array('nodes' => $st->collections);
 			$p = self::normalizeProduct($st->product, $st->variants, $st->metas);
 			$gid = $st->product['id'];
 			$st->product = null;
 			$st->variants = array();
 			$st->metas = array();
+			$st->collections = array();
 			$this->tally($out, $this->applyProduct($p), $gid, $messages);
 			$st->done++;
 			if ($st->done % self::BATCH_SIZE == 0) {
@@ -577,6 +621,8 @@ class ShopifyProductSync
 				$st->variants[] = $row;
 			} elseif (strpos($id, '/Metafield/') !== false) {
 				$st->metas[] = $row;
+			} elseif (strpos($id, '/Collection/') !== false) {
+				$st->collections[] = $row;
 			}
 		});
 		$flush();
@@ -630,13 +676,18 @@ class ShopifyProductSync
 		$this->begin();
 		try {
 			$r = DoliShopifySync::run(function () use ($p, $analysis, $productLink) {
-				return count($p['variants']) == 1 ? $this->applySimple($p, $productLink) : $this->applyWithVariants($p, $analysis['mapped'], $productLink);
+				$r = count($p['variants']) == 1 ? $this->applySimple($p, $productLink) : $this->applyWithVariants($p, $analysis['mapped'], $productLink);
+				if (($r['status'] === 'created' || $r['status'] === 'updated') && $p['collections'] !== null) {
+					$this->applyMembership($p['gid'], $p['collections']);
+				}
+				return $r;
 			});
 		} catch (Throwable $e) {
 			$r = array('status' => 'error', 'message' => $e->getMessage());
 		}
 		if ($r['status'] === 'error') {
 			$this->rollback();
+			$this->valueCache = array(); // values created in this transaction are gone
 		} else {
 			$this->commit();
 		}
@@ -644,6 +695,54 @@ class ShopifyProductSync
 			$r['message'] = $this->error;
 		}
 		return $r;
+	}
+
+	/**
+	 * Put the product in the categories of its Shopify collections, and remove it from the other linked ones.
+	 *
+	 * @param  string   $productGid     Product gid
+	 * @param  string[] $collectionGids Collections of the product in Shopify
+	 * @return void
+	 */
+	protected function applyMembership($productGid, array $collectionGids)
+	{
+		$link = $this->links->fetchByGid(ShopifyLink::TYPE_PRODUCT, $productGid);
+		$categories = $this->links->listByType(ShopifyLink::TYPE_CATEGORY);
+		if (!$link || !$categories) {
+			return;
+		}
+		$id = (int) $link['fk_object'];
+		$current = $this->getProductCategoryIds($id);
+		foreach ($categories as $c) {
+			$catId = (int) $c['fk_object'];
+			$wanted = in_array($c['shopify_gid'], $collectionGids, true);
+			if ($wanted && !in_array($catId, $current, true)) {
+				$this->addProductCategory($id, $catId);
+			} elseif (!$wanted && in_array($catId, $current, true) && !ShopifyLink::isNewGid($c['shopify_gid'])) {
+				$this->removeProductCategory($id, $catId);
+			}
+		}
+	}
+
+	/**
+	 * @param  int $productId  Product
+	 * @param  int $categoryId Category
+	 * @return void
+	 */
+	protected function addProductCategory($productId, $categoryId)
+	{
+		$this->db->query("INSERT IGNORE INTO ".MAIN_DB_PREFIX."categorie_product (fk_categorie, fk_product)"
+			." SELECT rowid, ".((int) $productId)." FROM ".MAIN_DB_PREFIX."categorie WHERE rowid = ".((int) $categoryId));
+	}
+
+	/**
+	 * @param  int $productId  Product
+	 * @param  int $categoryId Category
+	 * @return void
+	 */
+	protected function removeProductCategory($productId, $categoryId)
+	{
+		$this->db->query("DELETE FROM ".MAIN_DB_PREFIX."categorie_product WHERE fk_categorie = ".((int) $categoryId)." AND fk_product = ".((int) $productId));
 	}
 
 	/**
@@ -662,6 +761,17 @@ class ShopifyProductSync
 				$this->links->delete((int) $vl['rowid']);
 			}
 		}
+	}
+
+	/**
+	 * A pending stock push alone does not block a data update from Shopify.
+	 *
+	 * @param  array<string,mixed> $link Link row
+	 * @return bool
+	 */
+	protected static function hasDataChange(array $link)
+	{
+		return !empty($link['dirty']) && (int) ($link['dirty_fields'] ?? 0) !== ShopifyLink::DIRTY_STOCK;
 	}
 
 	/**
@@ -786,7 +896,7 @@ class ShopifyProductSync
 		$fields = $this->productFields($p);
 		$id = $link ? (int) $link['fk_object'] : $this->matchVariant($v);
 		$vlink = $this->links->fetchByGid(ShopifyLink::TYPE_VARIANT, $v['gid']);
-		if ($vlink && !empty($vlink['dirty'])) {
+		if ($vlink && self::hasDataChange($vlink)) {
 			return array('status' => 'dirty', 'message' => 'Changed in Dolibarr, Shopify update skipped');
 		}
 
@@ -891,7 +1001,7 @@ class ShopifyProductSync
 					continue;
 				}
 				$vlink = $this->links->fetchByGid(ShopifyLink::TYPE_VARIANT, $v['gid']);
-				if ($vlink && !empty($vlink['dirty'])) {
+				if ($vlink && self::hasDataChange($vlink)) {
 					continue;
 				}
 				// Price is never touched. Label is managed by Dolibarr for variants.
@@ -1003,7 +1113,9 @@ class ShopifyProductSync
 			$out['variants'][] = $single;
 			return $out;
 		}
-		$names = array((int) $this->getSetting('DOLISHOPIFY_SIZE_ATTRIBUTE_ID') => 'Size', (int) $this->getSetting('DOLISHOPIFY_COLOR_ATTRIBUTE_ID') => 'Color');
+		$sizeName = $this->optionName('DOLISHOPIFY_SIZE_OPTION_NAME', 'Size');
+		$colorName = $this->optionName('DOLISHOPIFY_COLOR_OPTION_NAME', 'Color');
+		$names = array((int) $this->getSetting('DOLISHOPIFY_SIZE_ATTRIBUTE_ID') => $sizeName, (int) $this->getSetting('DOLISHOPIFY_COLOR_ATTRIBUTE_ID') => $colorName);
 		unset($names[0]);
 		$used = array();
 		foreach ($children as $c) {
@@ -1025,7 +1137,7 @@ class ShopifyProductSync
 				return $out;
 			}
 		}
-		foreach (array('Size', 'Color') as $n) {
+		foreach (array($sizeName, $colorName) as $n) {
 			if (isset($used[$n])) {
 				$out['options'][] = $n;
 			}
@@ -1125,6 +1237,15 @@ class ShopifyProductSync
 
 		$location = $this->getSetting('DOLISHOPIFY_LOCATION_ID');
 		$input = $this->buildProductInput($data, $isNew ? null : $row['shopify_gid'], $location);
+		if (!$isNew) {
+			$lossy = $this->wouldRemoveShopifyData($row['shopify_gid'], $input);
+			if ($lossy === null) {
+				return $this->pushFailed($row, $this->error);
+			}
+			if ($lossy) {
+				return $this->pushWithoutReplacing($row, $data, $input, $defs);
+			}
+		}
 		$res = $this->client->graphql('mutation($input:ProductSetInput!){ productSet(input:$input, synchronous:true){ product{ id variants(first:250){ nodes{ id sku barcode inventoryItem{ id } } } } userErrors{ field message code } } }',
 			array('input' => $input));
 		$product = $res['data']['productSet']['product'] ?? null;
@@ -1185,6 +1306,100 @@ class ShopifyProductSync
 	}
 
 	/**
+	 * productSet replaces the options and variants of a product. Check whether the input misses any that
+	 * Shopify has (an option that is not synced, a variant that Dolibarr does not know).
+	 * The options of the input are put in the order Shopify has them, so a push does not reorder them.
+	 *
+	 * @param  string              $gid   Product gid
+	 * @param  array<string,mixed> $input ProductSetInput
+	 * @return bool|null                  Null on error ($this->error set)
+	 */
+	protected function wouldRemoveShopifyData($gid, array &$input)
+	{
+		$res = $this->client->graphql('query($id:ID!){ product(id:$id){ options{ name optionValues{ name } } variants(first:250){ nodes{ id } pageInfo{ hasNextPage } } } }', array('id' => $gid));
+		$product = $res['data']['product'] ?? null;
+		if (!$res['ok'] || !$product) {
+			$this->error = $res['error'] !== '' ? $res['error'] : 'Product not found in Shopify';
+			return null;
+		}
+		$options = (array) $product['options'];
+		// The placeholder option of a product without variants holds no data
+		if (count($options) == 1 && $options[0]['name'] === 'Title' && array_column($options[0]['optionValues'], 'name') === array('Default Title')) {
+			return false;
+		}
+		$names = array_map('mb_strtolower', array_column($input['productOptions'], 'name'));
+		$position = array();
+		foreach ($options as $i => $o) {
+			$position[mb_strtolower($o['name'])] = $i;
+			if (!in_array(mb_strtolower($o['name']), $names, true)) {
+				return true;
+			}
+		}
+		usort($input['productOptions'], function ($a, $b) use ($position) {
+			return ($position[mb_strtolower($a['name'])] ?? 99) <=> ($position[mb_strtolower($b['name'])] ?? 99);
+		});
+		$ids = array_column($input['variants'], 'id');
+		foreach ((array) $product['variants']['nodes'] as $n) {
+			if (!in_array($n['id'], $ids, true)) {
+				return true;
+			}
+		}
+		return !empty($product['variants']['pageInfo']['hasNextPage']);
+	}
+
+	/**
+	 * Update an existing product without touching its options or its list of variants.
+	 *
+	 * @param  array<string,mixed>                                 $row   Product link row
+	 * @param  array<string,mixed>                                 $data  Push data
+	 * @param  array<string,mixed>                                 $input ProductSetInput
+	 * @param  array<string,array{type:string,extrafield:string}>  $defs  Metafield definitions
+	 * @return array{status:string,message:string}
+	 */
+	protected function pushWithoutReplacing(array $row, array $data, array $input, array $defs)
+	{
+		$gid = $row['shopify_gid'];
+		$fields = $input;
+		unset($fields['productOptions'], $fields['variants']);
+		$res = $this->client->graphql('mutation($product:ProductUpdateInput!){ productUpdate(product:$product){ product{ id } userErrors{ field message } } }', array('product' => $fields));
+		if (!$res['ok']) {
+			return $this->pushFailed($row, 'productUpdate: '.$res['error']);
+		}
+		$variants = array();
+		$new = 0;
+		foreach ($input['variants'] as $v) {
+			if (empty($v['id'])) {
+				$new++;
+				continue;
+			}
+			$variants[] = array('id' => $v['id'], 'price' => $v['price'], 'barcode' => $v['barcode'], 'inventoryItem' => array('sku' => $v['sku']));
+		}
+		if ($variants) {
+			$res = $this->client->graphql('mutation($productId:ID!,$variants:[ProductVariantsBulkInput!]!){ productVariantsBulkUpdate(productId:$productId, variants:$variants){ product{ id } userErrors{ field message } } }',
+				array('productId' => $gid, 'variants' => $variants));
+			if (!$res['ok']) {
+				return $this->pushFailed($row, 'productVariantsBulkUpdate: '.$res['error']);
+			}
+		}
+		$mf = $this->pushMetafields($gid, $data, $defs);
+		if ($mf !== '') {
+			return $this->pushFailed($row, $mf);
+		}
+		$now = time();
+		foreach ($data['variants'] as $v) {
+			$vl = $this->links->fetchByObject(ShopifyLink::TYPE_VARIANT, (int) $v['id']);
+			if ($vl) {
+				$this->links->clearDirty((int) $vl['rowid'], ShopifyLink::DIRTY_DATA | ShopifyLink::DIRTY_CATEGORY);
+				$this->links->update((int) $vl['rowid'], array('last_pushed_at' => $now, 'last_error' => null));
+			}
+		}
+		$error = $new ? $new.' new variant(s) not added: Shopify has options or variants that Dolibarr does not sync. Add them in Shopify.' : '';
+		$this->links->clearDirty((int) $row['rowid'], ShopifyLink::DIRTY_DATA);
+		$this->links->update((int) $row['rowid'], array('last_pushed_at' => $now, 'last_error' => $error !== '' ? $error : null));
+		return array('status' => $error !== '' ? 'optionskip' : 'updated', 'message' => $error);
+	}
+
+	/**
 	 * Keep the row dirty and store the error.
 	 *
 	 * @param  array<string,mixed> $row   Link row
@@ -1213,7 +1428,9 @@ class ShopifyProductSync
 	protected function buildProductInput(array $data, $gid, $location)
 	{
 		$b = $data['base'];
-		$tags = array_values(array_filter(array_map('trim', explode(',', (string) $b['extra']['shopify_tags'])), 'strlen'));
+		$tags = array_values(array_filter(array_map('trim', explode(',', (string) $b['extra']['shopify_tags'])), function ($tag) {
+			return $tag !== '';
+		}));
 		$input = array(
 			'title' => (string) $b['label'],
 			'descriptionHtml' => (string) $b['description'],
@@ -1250,13 +1467,16 @@ class ShopifyProductSync
 				'price' => number_format((float) $v['price'], 2, '.', ''), // excluding tax, never price_ttc (decision 6)
 				'sku' => (string) $v['ref'],
 				'barcode' => (string) $v['barcode'],
-				'inventoryItem' => array('tracked' => true),
 			);
 			$vl = $this->links->fetchByObject(ShopifyLink::TYPE_VARIANT, (int) $v['id']);
 			if ($vl && !ShopifyLink::isNewGid($vl['shopify_gid'])) {
 				$vi['id'] = $vl['shopify_gid'];
-			} elseif ($location !== '' && $v['qty'] !== null) {
-				$vi['inventoryQuantities'] = array(array('locationId' => $location, 'name' => 'available', 'quantity' => (int) round($v['qty'])));
+			} else {
+				// Only a new variant: an existing one keeps its tracking setting
+				$vi['inventoryItem'] = array('tracked' => true);
+				if ($location !== '' && $v['qty'] !== null) {
+					$vi['inventoryQuantities'] = array(array('locationId' => $location, 'name' => 'available', 'quantity' => (int) round($v['qty'])));
+				}
 			}
 			$variants[] = $vi;
 		}

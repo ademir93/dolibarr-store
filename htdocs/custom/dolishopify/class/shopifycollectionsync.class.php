@@ -30,6 +30,7 @@
 require_once dirname(__FILE__).'/shopifyclient.class.php';
 require_once dirname(__FILE__).'/shopifylink.class.php';
 require_once dirname(__FILE__).'/dolishopifysync.class.php';
+require_once dirname(__FILE__).'/shopifyproductsync.class.php';
 
 /**
  * Class ShopifyCollectionSync
@@ -99,6 +100,7 @@ class ShopifyCollectionSync
 
 		$query = 'query($first:Int!,$after:String,$query:String){ collections(first:$first, after:$after, query:$query, sortKey:UPDATED_AT){'
 			.' nodes{ id title handle descriptionHtml updatedAt ruleSet{ appliedDisjunctively } } pageInfo{ hasNextPage endCursor } } }';
+		$productLinks = $this->links->listByType(ShopifyLink::TYPE_PRODUCT);
 		$after = null;
 		do {
 			$vars = array('first' => self::PAGE_SIZE, 'after' => $after, 'query' => $search !== '' ? $search : null);
@@ -117,6 +119,12 @@ class ShopifyCollectionSync
 				} elseif ($r === 'updated') {
 					$stats['updated']++;
 				} else {
+					$stats['errors']++;
+					$messages[] = $node['id'].': '.$this->error;
+					continue;
+				}
+				// Membership changes in Shopify do not always change the product: read them here too
+				if ($productLinks && !$this->pullMembers($node['id'], $productLinks)) {
 					$stats['errors']++;
 					$messages[] = $node['id'].': '.$this->error;
 					continue;
@@ -142,6 +150,90 @@ class ShopifyCollectionSync
 	}
 
 	/**
+	 * Make the category of a collection hold the same linked products. Dirty products are left alone.
+	 *
+	 * @param  string                         $gid          Collection gid
+	 * @param  array<int,array<string,mixed>> $productLinks Product links
+	 * @return bool                                         False on error ($this->error set)
+	 */
+	protected function pullMembers($gid, array $productLinks)
+	{
+		$link = $this->links->fetchByGid(ShopifyLink::TYPE_CATEGORY, $gid);
+		if (!$link) {
+			return true;
+		}
+		$members = array();
+		$after = null;
+		do {
+			$res = $this->client->graphql('query($id:ID!,$after:String){ collection(id:$id){ products(first:250, after:$after){ nodes{ id } pageInfo{ hasNextPage endCursor } } } }',
+				array('id' => $gid, 'after' => $after));
+			$page = $res['data']['collection']['products'] ?? null;
+			if (!$res['ok'] || $page === null) {
+				$this->error = $res['error'] !== '' ? $res['error'] : 'Unexpected collection products response';
+				return false;
+			}
+			foreach ((array) $page['nodes'] as $n) {
+				$members[$n['id']] = true;
+			}
+			$after = !empty($page['pageInfo']['hasNextPage']) ? $page['pageInfo']['endCursor'] : null;
+		} while ($after !== null);
+
+		$catId = (int) $link['fk_object'];
+		$inCategory = array_flip($this->getCategoryProductIds($catId));
+		DoliShopifySync::run(function () use ($productLinks, $members, $inCategory, $catId) {
+			foreach ($productLinks as $p) {
+				if (!empty($p['dirty']) || ShopifyLink::isNewGid($p['shopify_gid'])) {
+					continue;
+				}
+				$id = (int) $p['fk_object'];
+				if (isset($members[$p['shopify_gid']]) && !isset($inCategory[$id])) {
+					$this->addProductCategory($id, $catId);
+				} elseif (!isset($members[$p['shopify_gid']]) && isset($inCategory[$id])) {
+					$this->removeProductCategory($id, $catId);
+				}
+			}
+		});
+		return true;
+	}
+
+	/**
+	 * @param  int $categoryId Category
+	 * @return int[]           Product ids
+	 */
+	protected function getCategoryProductIds($categoryId)
+	{
+		$out = array();
+		$resql = $this->db->query("SELECT fk_product FROM ".MAIN_DB_PREFIX."categorie_product WHERE fk_categorie = ".((int) $categoryId));
+		if ($resql) {
+			while ($row = $this->db->fetch_row($resql)) {
+				$out[] = (int) $row[0];
+			}
+			$this->db->free($resql);
+		}
+		return $out;
+	}
+
+	/**
+	 * @param  int $productId  Product
+	 * @param  int $categoryId Category
+	 * @return void
+	 */
+	protected function addProductCategory($productId, $categoryId)
+	{
+		$this->db->query("INSERT IGNORE INTO ".MAIN_DB_PREFIX."categorie_product (fk_categorie, fk_product) VALUES (".((int) $categoryId).", ".((int) $productId).")");
+	}
+
+	/**
+	 * @param  int $productId  Product
+	 * @param  int $categoryId Category
+	 * @return void
+	 */
+	protected function removeProductCategory($productId, $categoryId)
+	{
+		$this->db->query("DELETE FROM ".MAIN_DB_PREFIX."categorie_product WHERE fk_categorie = ".((int) $categoryId)." AND fk_product = ".((int) $productId));
+	}
+
+	/**
 	 * Create or update the category of one collection.
 	 *
 	 * @param  array<string,mixed> $node     Collection node
@@ -151,8 +243,8 @@ class ShopifyCollectionSync
 	protected function applyCollection(array $node, $parentId)
 	{
 		$gid = (string) $node['id'];
-		$label = (string) $node['title'];
-		$description = (string) ($node['descriptionHtml'] ?? '');
+		$label = ShopifyProductSync::dbText((string) $node['title'], false);
+		$description = ShopifyProductSync::dbText((string) ($node['descriptionHtml'] ?? ''), true);
 		$isSmart = !empty($node['ruleSet']) ? 1 : 0;
 		$updatedAt = !empty($node['updatedAt']) ? strtotime($node['updatedAt']) : null;
 		$now = time();
@@ -162,6 +254,12 @@ class ShopifyCollectionSync
 			// Category was deleted in Dolibarr: drop the stale link and recreate.
 			$this->links->delete((int) $link['rowid']);
 			$link = null;
+		}
+
+		// Shopify allows equal titles, Dolibarr does not allow equal category labels under one parent
+		$sameLabel = $this->findCategoryByLabel($label, $parentId);
+		if ($sameLabel > 0 && (!$link || $sameLabel !== (int) $link['fk_object'])) {
+			$label .= ' ('.($node['handle'] ?? basename($gid)).')';
 		}
 
 		return DoliShopifySync::run(function () use ($link, $gid, $label, $description, $isSmart, $updatedAt, $now, $parentId) {

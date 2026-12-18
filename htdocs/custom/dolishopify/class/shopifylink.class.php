@@ -244,7 +244,8 @@ class ShopifyLink
 		if ($mask > 0) {
 			$where .= " AND (dirty_fields & ".((int) $mask).") <> 0";
 		}
-		return $this->select($where, "ORDER BY tms ASC, rowid ASC LIMIT ".max(1, (int) $limit));
+		// Rows in error go last: an unchanged error does not move tms, and they must not block the queue
+		return $this->select($where, "ORDER BY (last_error IS NOT NULL) ASC, tms ASC, rowid ASC LIMIT ".max(1, (int) $limit));
 	}
 
 	/**

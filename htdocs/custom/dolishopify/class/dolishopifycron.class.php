@@ -123,6 +123,11 @@ class DoliShopifyCron
 		$product->heartbeat = array($this, 'refreshLock'); // a large import must not look stale
 		$collection = $this->createCollectionSync();
 
+		// Collections first: the product import puts products in their categories
+		$r = $collection->pull();
+		$this->addToReport($report, 'collections', $r, $r['created'], $r['updated']);
+		$this->refreshLock();
+
 		if ((int) $this->getSetting(ShopifyProductSync::FULL_REQUESTED_CONSTANT) || $this->getSetting(ShopifyProductSync::FULL_OPERATION_CONSTANT) !== '') {
 			$r = $product->runFullSync(0);
 			if ($r['state'] === 'error' && empty($r['errors'])) {
@@ -135,9 +140,6 @@ class DoliShopifyCron
 		} else {
 			$r = $product->pullDelta();
 			$this->addToReport($report, 'products', $r, $r['created'], $r['updated']);
-			$this->refreshLock();
-			$r = $collection->pull();
-			$this->addToReport($report, 'collections', $r, $r['created'], $r['updated']);
 		}
 		$this->refreshLock();
 

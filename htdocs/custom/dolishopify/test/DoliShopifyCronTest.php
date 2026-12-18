@@ -188,7 +188,7 @@ class DoliShopifyCronTest extends TestCase
 	{
 		$cron = new InMemoryCron();
 		$this->assertSame(0, $cron->runSync());
-		$this->assertSame(array('pullOrders', 'pullDelta', 'pullCollections', 'pushDirty', 'pushDirty', 'pushMembership'), $cron->steps->calls);
+		$this->assertSame(array('pullOrders', 'pullCollections', 'pullDelta', 'pushDirty', 'pushDirty', 'pushMembership'), $cron->steps->calls);
 		$this->assertNull($cron->lock);
 		$this->assertCount(1, $cron->runLogs);
 	}
@@ -200,7 +200,7 @@ class DoliShopifyCronTest extends TestCase
 		$this->assertSame(0, $cron->runSync());
 		$this->assertContains('runFullSync', $cron->steps->calls);
 		$this->assertNotContains('pullDelta', $cron->steps->calls);
-		$this->assertNotContains('pullCollections', $cron->steps->calls);
+		$this->assertLessThan(array_search('runFullSync', $cron->steps->calls, true), array_search('pullCollections', $cron->steps->calls, true), 'categories exist before the import');
 	}
 
 	public function testDisabledOrNotConfiguredDoesNothing()

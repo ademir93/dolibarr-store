@@ -203,6 +203,28 @@ class ShopifyProductPushTest extends TestCase
 	}
 
 	/**
+	 * Answer of the check done before productSet on an existing product.
+	 *
+	 * @param  FakeShopifyHttp             $http     Fake
+	 * @param  array<string,string[]>      $options  Shopify option name => values
+	 * @param  string[]                    $variants Variant gid numbers
+	 * @return void
+	 */
+	private function queueShape(FakeShopifyHttp $http, array $options = array('Title' => array('Default Title')), array $variants = array())
+	{
+		$o = array();
+		foreach ($options as $name => $values) {
+			$o[] = array('name' => $name, 'optionValues' => array_map(function ($v) {
+				return array('name' => $v);
+			}, $values));
+		}
+		$nodes = array_map(function ($n) {
+			return array('id' => 'gid://shopify/ProductVariant/'.$n);
+		}, $variants);
+		$http->pushJson(200, array('data' => array('product' => array('options' => $o, 'variants' => array('nodes' => $nodes, 'pageInfo' => array('hasNextPage' => false))))));
+	}
+
+	/**
 	 * @param  array<int,array{string,string}> $variants sku, variant gid number
 	 * @param  string                          $gid      Product gid
 	 * @return array<string,mixed>
@@ -293,6 +315,7 @@ class ShopifyProductPushTest extends TestCase
 	{
 		$http = new FakeShopifyHttp();
 		$this->queueDefinitions($http);
+		$this->queueShape($http);
 		$http->pushJson(200, $this->productSetResponse(array(array('P-1', '801')), 'gid://shopify/Product/800'));
 		$s = $this->sync($http);
 		$s->products[40] = $this->product('P-1', 19.9, 0);
@@ -333,6 +356,7 @@ class ShopifyProductPushTest extends TestCase
 	{
 		$http = new FakeShopifyHttp();
 		$this->queueDefinitions($http);
+		$this->queueShape($http, array('Size' => array('S'), 'Color' => array('Red')), array('11'));
 		$http->pushJson(200, $this->productSetResponse(array(array('T-S-RED', '11'), array('T-L-RED', '12')), 'gid://shopify/Product/10'));
 		$s = $this->sync($http);
 		$s->products[50] = $this->product('T', 10.0);
@@ -352,6 +376,8 @@ class ShopifyProductPushTest extends TestCase
 		$this->assertSame(array(array('name' => 'S'), array('name' => 'L')), $in['productOptions'][0]['values']);
 		$this->assertSame('gid://shopify/ProductVariant/11', $in['variants'][0]['id']);
 		$this->assertArrayNotHasKey('inventoryQuantities', $in['variants'][0]);
+		$this->assertArrayNotHasKey('inventoryItem', $in['variants'][0], 'tracking of an existing variant is not changed');
+		$this->assertSame(array('tracked' => true), $in['variants'][1]['inventoryItem']);
 		$this->assertArrayNotHasKey('id', $in['variants'][1]);
 		$this->assertSame(2, $in['variants'][1]['inventoryQuantities'][0]['quantity']);
 		$this->assertSame('13.00', $in['variants'][1]['price']);
@@ -393,6 +419,7 @@ class ShopifyProductPushTest extends TestCase
 	{
 		$http = new FakeShopifyHttp();
 		$this->queueDefinitions($http);
+		$this->queueShape($http);
 		$http->pushJson(200, array('data' => array('productSet' => array('product' => null, 'userErrors' => array(array('field' => array('input', 'title'), 'message' => 'Title is too long', 'code' => 'X'))))));
 		$s = $this->sync($http);
 		$s->products[40] = $this->product('P-1', 5.0);
@@ -413,6 +440,7 @@ class ShopifyProductPushTest extends TestCase
 	{
 		$http = new FakeShopifyHttp();
 		$this->queueDefinitions($http);
+		$this->queueShape($http);
 		$http->pushJson(200, $this->productSetResponse(array(array('P-1', '801')), 'gid://shopify/Product/800'));
 		$s = $this->sync($http);
 		foreach (array(40, 41) as $i => $id) {
@@ -423,5 +451,57 @@ class ShopifyProductPushTest extends TestCase
 		$this->assertSame(1, $r['updated']);
 		$this->assertSame(1, (int) $s->linkStore()->fetchByObject('product', 41)['dirty']);
 		$this->assertSame(50, DoliShopifySync::PUSH_LIMIT);
+	}
+
+	/**
+	 * productSet would delete the unsynced option, so it is not used.
+	 *
+	 * @return void
+	 */
+	public function testUnsyncedShopifyOptionIsNotDeletedByPush()
+	{
+		$http = new FakeShopifyHttp();
+		$this->queueDefinitions($http);
+		$this->queueShape($http, array('Material' => array('Cotton')), array('801'));
+		$http->pushJson(200, array('data' => array('productUpdate' => array('product' => array('id' => 'gid://shopify/Product/800'), 'userErrors' => array()))));
+		$http->pushJson(200, array('data' => array('productVariantsBulkUpdate' => array('product' => array('id' => 'gid://shopify/Product/800'), 'userErrors' => array()))));
+		$s = $this->sync($http);
+		$s->products[40] = $this->product('P-1', 19.9);
+		$s->linkStore()->create(array('object_type' => 'product', 'fk_object' => 40, 'shopify_gid' => 'gid://shopify/Product/800', 'dirty' => 1, 'dirty_fields' => ShopifyLink::DIRTY_DATA));
+		$s->linkStore()->create(array('object_type' => 'variant', 'fk_object' => 40, 'shopify_gid' => 'gid://shopify/ProductVariant/801'));
+
+		$r = $s->pushDirty();
+
+		$this->assertSame(1, $r['updated']);
+		$this->assertNull($this->variablesOf($http, 'productSet('));
+		$this->assertArrayNotHasKey('variants', $this->variablesOf($http, 'productUpdate')['product']);
+		$this->assertSame('19.90', $this->variablesOf($http, 'productVariantsBulkUpdate')['variants'][0]['price']);
+		$this->assertSame(0, (int) $s->linkStore()->fetchByObject('product', 40)['dirty']);
+	}
+
+	/**
+	 * A store with localised option names keeps its names and their order.
+	 *
+	 * @return void
+	 */
+	public function testConfiguredOptionNamesAndShopifyOrderAreKept()
+	{
+		$http = new FakeShopifyHttp();
+		$this->queueDefinitions($http);
+		$this->queueShape($http, array('Boja' => array('Crna'), 'Veličina' => array('M')), array('11'));
+		$http->pushJson(200, $this->productSetResponse(array(array('T-M', '11')), 'gid://shopify/Product/10'));
+		$s = $this->sync($http);
+		$s->settings['DOLISHOPIFY_SIZE_OPTION_NAME'] = 'Veličina';
+		$s->settings['DOLISHOPIFY_COLOR_OPTION_NAME'] = 'Boja';
+		$s->products[50] = $this->product('T', 10.0);
+		$s->products[51] = $this->product('T-M', 11.0);
+		$s->children[50] = array(51);
+		$s->attrs[51] = array(1 => 'M', 2 => 'Crna');
+		$s->linkStore()->create(array('object_type' => 'product', 'fk_object' => 50, 'shopify_gid' => 'gid://shopify/Product/10', 'dirty' => 1, 'dirty_fields' => ShopifyLink::DIRTY_DATA));
+		$s->linkStore()->create(array('object_type' => 'variant', 'fk_object' => 51, 'shopify_gid' => 'gid://shopify/ProductVariant/11'));
+
+		$s->pushDirty();
+
+		$this->assertSame(array('Boja', 'Veličina'), array_column($this->variablesOf($http, 'productSet(')['input']['productOptions'], 'name'));
 	}
 }

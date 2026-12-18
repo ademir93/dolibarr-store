@@ -49,6 +49,23 @@ class InMemoryProductSync extends ShopifyProductSync
 	public $inSyncSeen = array();
 	/** @var int */
 	private $nextValueId = 100;
+	/** @var array<int,int[]> product id => category ids */
+	public $categories = array();
+
+	protected function getProductCategoryIds($productId)
+	{
+		return $this->categories[$productId] ?? array();
+	}
+
+	protected function addProductCategory($productId, $categoryId)
+	{
+		$this->categories[$productId][] = $categoryId;
+	}
+
+	protected function removeProductCategory($productId, $categoryId)
+	{
+		$this->categories[$productId] = array_values(array_diff($this->categories[$productId], array($categoryId)));
+	}
 
 	/**
 	 * @return InMemoryShopifyLink
@@ -783,5 +800,74 @@ class ShopifyProductSyncTest extends TestCase
 		$this->assertSame('0', $s->settings[ShopifyProductSync::FULL_REQUESTED_CONSTANT]);
 		$this->assertSame('', $s->settings[ShopifyProductSync::FULL_OPERATION_CONSTANT]);
 		$this->assertFalse($s->logs[0]['end']['ok']);
+	}
+
+	/**
+	 * Without this, the next category push would remove the product from its Shopify collections.
+	 *
+	 * @return void
+	 */
+	public function testImportPutsProductInTheCategoriesOfItsCollections()
+	{
+		$node = $this->sixVariantNode();
+		$node['collections'] = array('nodes' => array(array('id' => 'gid://shopify/Collection/5')));
+		$http = new FakeShopifyHttp();
+		$this->queuePull($http, array($node));
+		$s = $this->sync($http);
+		$s->linkStore()->create(array('object_type' => 'category', 'fk_object' => 5, 'shopify_gid' => 'gid://shopify/Collection/5'));
+
+		$s->pullDelta();
+
+		$this->assertSame(array(5), $s->categories[$s->findProductByRef('t-shirt')]);
+	}
+
+	/**
+	 * @return void
+	 */
+	public function testStockOnlyDirtyVariantStillTakesShopifyData()
+	{
+		$http = new FakeShopifyHttp();
+		$this->queuePull($http, array($this->sixVariantNode()));
+		$s = $this->sync($http);
+		$s->pullDelta();
+		$childId = $s->findProductByRef('TS-S-R');
+		$s->products[$childId]['status'] = 0;
+		$s->linkStore()->setDirty('variant', $childId, ShopifyLink::DIRTY_STOCK);
+
+		$this->queuePull($http, array($this->sixVariantNode()));
+		$s->settings[ShopifyProductSync::CURSOR_CONSTANT] = '';
+		$s->pullDelta();
+
+		$this->assertSame(1, $s->products[$childId]['status']);
+	}
+
+	/**
+	 * @return void
+	 */
+	public function testConfiguredOptionNamesAreMapped()
+	{
+		$s = $this->sync(new FakeShopifyHttp());
+		$s->settings['DOLISHOPIFY_SIZE_OPTION_NAME'] = 'Veličina';
+		$s->settings['DOLISHOPIFY_COLOR_OPTION_NAME'] = 'Boja';
+		$p = array('options' => array(array('name' => 'Boja'), array('name' => 'VELIČINA')), 'variants' => array(
+			array('selected' => array('Boja' => 'Crna', 'VELIČINA' => 'M')),
+			array('selected' => array('Boja' => 'Crna', 'VELIČINA' => 'L')),
+		));
+
+		$r = $s->analyseOptions($p);
+
+		$this->assertTrue($r['ok']);
+		$this->assertSame(array('Boja' => 2, 'VELIČINA' => 1), $r['mapped']);
+	}
+
+	/**
+	 * @return void
+	 */
+	public function testEmojiAreMadeStorable()
+	{
+		$p = ShopifyProductSync::normalizeProduct(array('id' => 'gid://shopify/Product/1', 'title' => "Komplet \u{1F4AA}", 'descriptionHtml' => "<p>Leto \u{1F4AA}</p>"), array(), array());
+
+		$this->assertSame('Komplet', $p['title']);
+		$this->assertSame('<p>Leto &#128170;</p>', $p['description']);
 	}
 }

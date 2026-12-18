@@ -109,6 +109,27 @@ class InMemoryCollectionSync extends ShopifyCollectionSync
 		return $this->productCategories[$productId] ?? array();
 	}
 
+	protected function getCategoryProductIds($categoryId)
+	{
+		$out = array();
+		foreach ($this->productCategories as $pid => $cats) {
+			if (in_array($categoryId, $cats, true)) {
+				$out[] = $pid;
+			}
+		}
+		return $out;
+	}
+
+	protected function addProductCategory($productId, $categoryId)
+	{
+		$this->productCategories[$productId][] = $categoryId;
+	}
+
+	protected function removeProductCategory($productId, $categoryId)
+	{
+		$this->productCategories[$productId] = array_values(array_diff($this->productCategories[$productId], array($categoryId)));
+	}
+
 	protected function logStart($direction)
 	{
 		$this->logs[] = array('direction' => $direction, 'end' => null);
@@ -284,5 +305,44 @@ class ShopifyCollectionSyncTest extends TestCase
 		$this->assertCount(3, $http->requests); // smart Collection/2 not removed
 		$this->assertSame(1, $links->rows[$p]['dirty']);
 		$this->assertSame(ShopifyLink::DIRTY_CATEGORY, $links->rows[$p]['dirty_fields']);
+	}
+
+	/**
+	 * @return void
+	 */
+	public function testPullAssignsMembersAndLeavesDirtyProducts()
+	{
+		$http = new FakeShopifyHttp();
+		$http->pushJson(200, $this->collectionsBody(array($this->firstImport()[0])));
+		$http->pushJson(200, array('data' => array('collection' => array('products' => array(
+			'nodes' => array(array('id' => 'gid://shopify/Product/1'), array('id' => 'gid://shopify/Product/2')),
+			'pageInfo' => array('hasNextPage' => false, 'endCursor' => null))))));
+		$sync = $this->sync($http);
+		$sync->linkStore()->create(array('object_type' => 'product', 'fk_object' => 10, 'shopify_gid' => 'gid://shopify/Product/1'));
+		$sync->linkStore()->create(array('object_type' => 'product', 'fk_object' => 20, 'shopify_gid' => 'gid://shopify/Product/2', 'dirty' => 1, 'dirty_fields' => ShopifyLink::DIRTY_CATEGORY));
+
+		$this->assertTrue($sync->pull()['ok']);
+
+		$this->assertSame(array(2), $sync->productCategories[10]);
+		$this->assertArrayNotHasKey(20, $sync->productCategories);
+	}
+
+	/**
+	 * @return void
+	 */
+	public function testEqualTitlesGetDistinctLabelsAndStayStable()
+	{
+		$nodes = $this->firstImport();
+		$nodes[1]['title'] = 'Summer';
+		$http = new FakeShopifyHttp();
+		$http->pushJson(200, $this->collectionsBody($nodes));
+		$http->pushJson(200, $this->collectionsBody($nodes));
+		$sync = $this->sync($http);
+
+		$sync->pull();
+		$r = $sync->pull();
+
+		$this->assertTrue($r['ok']);
+		$this->assertSame(array('Shopify', 'Summer', 'Summer (sale)'), array_values(array_column($sync->categories, 'label')));
 	}
 }

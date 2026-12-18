@@ -45,8 +45,8 @@ class DoliShopifyDirty
 	protected $links;
 
 	/**
-	 * @param DoliDB|null     Database
-	 * @param ShopifyLink  Link store
+	 * @param DoliDB|null $db    Database
+	 * @param ShopifyLink $links Link store
 	 */
 	public function __construct($db, ShopifyLink $links)
 	{

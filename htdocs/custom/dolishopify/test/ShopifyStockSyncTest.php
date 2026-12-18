@@ -47,6 +47,13 @@ class InMemoryStockSync extends ShopifyStockSync
 	public $failOnMovement = 0;
 	/** @var int */
 	public $clock = 1800000000;
+	/** @var int[] Products deleted in Dolibarr */
+	public $deleted = array();
+
+	protected function productExists($id)
+	{
+		return !in_array($id, $this->deleted, true);
+	}
 
 	protected function now()
 	{
@@ -427,8 +434,9 @@ class ShopifyStockSyncTest extends TestCase
 		$body = json_decode($http->requests[0]['body'], true);
 		$input = $body['variables']['input'];
 		$this->assertSame('available', $input['name']);
-		$this->assertSame(array('inventoryItemId' => 'gid://shopify/InventoryItem/1', 'locationId' => 'gid://shopify/Location/1', 'quantity' => 8, 'compareQuantity' => 10), $input['quantities'][0]);
-		$this->assertArrayNotHasKey('ignoreCompareQuantity', $input);
+		$this->assertSame(array('inventoryItemId' => 'gid://shopify/InventoryItem/1', 'locationId' => 'gid://shopify/Location/1', 'quantity' => 8, 'changeFromQuantity' => 10), $input['quantities'][0]);
+		$this->assertStringContainsString('@idempotent(key:$key)', $body['query']);
+		$this->assertNotEmpty($body['variables']['key']);
 		$row = $s->linkStore()->fetchByObject('variant', 11);
 		$this->assertSame(0, (int) $row['dirty']);
 		$this->assertEquals(8, $row['last_stock_qty']);
@@ -441,7 +449,7 @@ class ShopifyStockSyncTest extends TestCase
 	{
 		$http = new FakeShopifyHttp();
 		$http->pushJson(200, array('data' => array('inventorySetQuantities' => array('inventoryAdjustmentGroup' => null,
-			'userErrors' => array(array('field' => array('input', 'quantities', '0', 'compareQuantity'), 'message' => 'The compareQuantity argument no longer matches the persisted quantity.', 'code' => 'COMPARE_QUANTITY_MISMATCH'))))));
+			'userErrors' => array(array('field' => array('input', 'quantities', '0', 'changeFromQuantity'), 'message' => 'The quantity has changed.', 'code' => 'CHANGE_FROM_QUANTITY_STALE'))))));
 		$s = $this->pushSync($http, 10);
 
 		$r = $s->pushDirty();
@@ -453,7 +461,7 @@ class ShopifyStockSyncTest extends TestCase
 		$this->assertSame(1, (int) $row['dirty']);
 		$this->assertSame(ShopifyLink::DIRTY_STOCK, (int) $row['dirty_fields']);
 		$this->assertEquals(10, $row['last_stock_qty'], 'last known value is not replaced');
-		$this->assertStringContainsString('compareQuantity mismatch', $row['last_error']);
+		$this->assertStringContainsString('compare quantity mismatch', $row['last_error']);
 	}
 
 	/**
@@ -466,8 +474,8 @@ class ShopifyStockSyncTest extends TestCase
 		$s = $this->pushSync($http, null);
 		$s->pushDirty();
 		$input = json_decode($http->requests[0]['body'], true)['variables']['input'];
-		$this->assertTrue($input['ignoreCompareQuantity']);
-		$this->assertArrayNotHasKey('compareQuantity', $input['quantities'][0]);
+		$this->assertArrayHasKey('changeFromQuantity', $input['quantities'][0]);
+		$this->assertNull($input['quantities'][0]['changeFromQuantity']);
 	}
 
 	/**
@@ -481,5 +489,46 @@ class ShopifyStockSyncTest extends TestCase
 		$this->assertSame(0, $r['pushed']);
 		$this->assertCount(0, $http->requests);
 		$this->assertSame(0, (int) $s->linkStore()->fetchByObject('variant', 11)['dirty']);
+	}
+
+	/**
+	 * An order older than the sync start is in the imported stock already.
+	 *
+	 * @return void
+	 */
+	public function testOrderOlderThanSyncStartMovesNothingUntilLaterCancel()
+	{
+		$old = array('createdAt' => '2026-11-20T10:00:00Z');
+		$http = new FakeShopifyHttp();
+		$http->pushJson(200, $this->body(array($this->order('900', array(array(self::V1, 3)), $old))));
+		$http->pushJson(200, $this->body(array($this->order('900', array(array(self::V1, 3)), $old + array('cancelledAt' => '2026-12-11T10:00:00Z')))));
+		$s = $this->sync($http);
+		$s->settings[ShopifyStockSync::START_CONSTANT] = '2026-12-01T00:00:00Z';
+
+		$this->assertSame(0, $s->pullOrders()['movements']);
+		$this->assertEquals(10, $s->stock[11]);
+
+		$this->assertSame(1, $s->pullOrders()['movements']);
+		$this->assertEquals(13, $s->stock[11]);
+	}
+
+	/**
+	 * A product deleted in Dolibarr must not block the cursor.
+	 *
+	 * @return void
+	 */
+	public function testOrderForDeletedProductIsIgnored()
+	{
+		$http = new FakeShopifyHttp();
+		$http->pushJson(200, $this->body(array($this->order('1002', array(array(self::V1, 3), array(self::V2, 1))))));
+		$s = $this->sync($http);
+		$s->deleted = array(11);
+
+		$r = $s->pullOrders();
+
+		$this->assertTrue($r['ok']);
+		$this->assertSame(1, $r['movements']);
+		$this->assertSame(1, $r['skipped']);
+		$this->assertSame('2026-12-10T10:00:00Z', $s->settings[ShopifyStockSync::CURSOR_CONSTANT]);
 	}
 }

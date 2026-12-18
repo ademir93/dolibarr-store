@@ -94,7 +94,8 @@ if (in_array($action, array('update', 'testconnection'))) {
 		setEventMessages($langs->trans("DoliShopifyErrorShopDomain"), null, 'errors');
 		$error++;
 	}
-	if (!preg_match('/^(\d{4}-\d{2}|unstable)$/', $apiVersion)) {
+	// 2026-04: stock push input. 2026-10 removes the "barcode" field used here.
+	if (!preg_match('/^\d{4}-\d{2}$/', $apiVersion) || $apiVersion < '2026-04' || $apiVersion > '2026-07') {
 		setEventMessages($langs->trans("DoliShopifyErrorApiVersion"), null, 'errors');
 		$error++;
 	}
@@ -111,6 +112,8 @@ if (in_array($action, array('update', 'testconnection'))) {
 			'DOLISHOPIFY_LOCATION_ID' => GETPOST('DOLISHOPIFY_LOCATION_ID', 'alphanohtml'),
 			'DOLISHOPIFY_SIZE_ATTRIBUTE_ID' => (string) GETPOSTINT('DOLISHOPIFY_SIZE_ATTRIBUTE_ID'),
 			'DOLISHOPIFY_COLOR_ATTRIBUTE_ID' => (string) GETPOSTINT('DOLISHOPIFY_COLOR_ATTRIBUTE_ID'),
+			'DOLISHOPIFY_SIZE_OPTION_NAME' => trim(GETPOST('DOLISHOPIFY_SIZE_OPTION_NAME', 'alphanohtml')),
+			'DOLISHOPIFY_COLOR_OPTION_NAME' => trim(GETPOST('DOLISHOPIFY_COLOR_OPTION_NAME', 'alphanohtml')),
 			'DOLISHOPIFY_PRICE_LEVEL' => (string) max(1, GETPOSTINT('DOLISHOPIFY_PRICE_LEVEL')),
 			'DOLISHOPIFY_CRON_ENABLED' => (string) GETPOSTINT('DOLISHOPIFY_CRON_ENABLED'),
 		);
@@ -204,7 +207,11 @@ if (in_array($action, array('syncallproducts', 'continuefullsync'))) {
 			exit;
 		}
 		try {
-			$sync = new ShopifyProductSync($db, $connection->buildClient(), new ShopifyLink($db), $user);
+			// Collections first: the import puts products in their categories
+			$client = $connection->buildClient();
+			$collections = new ShopifyCollectionSync($db, $client, new ShopifyLink($db), $user);
+			$collections->pull();
+			$sync = new ShopifyProductSync($db, $client, new ShopifyLink($db), $user);
 			$sync->heartbeat = array($cron, 'refreshLock');
 			$result = $sync->runFullSync(20);
 		} finally {
@@ -303,6 +310,10 @@ $row('DOLISHOPIFY_LOCATION_ID', $locationHtml);
 
 $row('DOLISHOPIFY_SIZE_ATTRIBUTE_ID', $form->selectarray('DOLISHOPIFY_SIZE_ATTRIBUTE_ID', $attributes, getDolGlobalInt('DOLISHOPIFY_SIZE_ATTRIBUTE_ID', $defaultSize), 1, 0, 0, '', 0, 0, 0, '', 'minwidth200', 1));
 $row('DOLISHOPIFY_COLOR_ATTRIBUTE_ID', $form->selectarray('DOLISHOPIFY_COLOR_ATTRIBUTE_ID', $attributes, getDolGlobalInt('DOLISHOPIFY_COLOR_ATTRIBUTE_ID', $defaultColor), 1, 0, 0, '', 0, 0, 0, '', 'minwidth200', 1));
+
+foreach (array('DOLISHOPIFY_SIZE_OPTION_NAME' => 'Size', 'DOLISHOPIFY_COLOR_OPTION_NAME' => 'Color') as $key => $default) {
+	$row($key, '<input type="text" class="minwidth200" name="'.$key.'" value="'.dol_escape_htmltag(getDolGlobalString($key, $default)).'">');
+}
 
 if (getDolGlobalString('PRODUIT_MULTIPRICES')) {
 	$levels = array();
