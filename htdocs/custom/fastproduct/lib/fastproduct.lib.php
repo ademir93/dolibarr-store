@@ -289,7 +289,26 @@ function fastproductPrice($product, $basetype)
 }
 
 /**
- * Add the entered quantities to the default warehouse of the parent and save the changed prices.
+ * Check that no other product uses a barcode.
+ *
+ * @param	DoliDB		$db			Database handler
+ * @param	string		$barcode	Barcode
+ * @param	int			$productid	Id of the product that will get the barcode
+ * @return	bool					False if the barcode is used, or on error
+ */
+function fastproductIsBarcodeFree($db, $barcode, $productid)
+{
+	$sql = "SELECT rowid FROM ".$db->prefix()."product";
+	$sql .= " WHERE barcode = '".$db->escape($barcode)."'";
+	$sql .= " AND entity IN (".getEntity('product').")";
+	$sql .= " AND rowid <> ".((int) $productid);
+	$resql = $db->query($sql);
+
+	return $resql && $db->num_rows($resql) == 0;
+}
+
+/**
+ * Add the entered quantities to the default warehouse of the parent and save the changed prices and barcodes.
  * All rows are validated first, then written in a single transaction.
  *
  * @param	DoliDB		$db			Database handler
@@ -298,15 +317,16 @@ function fastproductPrice($product, $basetype)
  * @param	array<int,array{product:Product,comb:?ProductCombination,label:string}>	$rows	Rows from fastproductGetRows()
  * @param	array<mixed>	$qtys		Posted quantities indexed by product id
  * @param	array<mixed>	$prices		Posted prices indexed by product id
+ * @param	array<mixed>	$barcodes	Posted barcodes indexed by product id, empty if the user cannot set barcodes
  * @param	string[]	$errors		Filled with error messages
  * @return	int						1 if OK, -1 on error
  */
-function fastproductSaveStockAndPrices($db, $user, $parent, array $rows, array $qtys, array $prices, array &$errors)
+function fastproductSaveStockAndPrices($db, $user, $parent, array $rows, array $qtys, array $prices, array $barcodes, array &$errors)
 {
 	global $langs;
 
 	// Posted ids must be rows of this parent
-	foreach (array_merge(array_keys($qtys), array_keys($prices)) as $postedid) {
+	foreach (array_merge(array_keys($qtys), array_keys($prices), array_keys($barcodes)) as $postedid) {
 		if (!isset($rows[$postedid])) {
 			$errors[] = $langs->trans('ErrorQuickCreateUnknownProduct', (int) $postedid);
 			return -1;
@@ -318,6 +338,8 @@ function fastproductSaveStockAndPrices($db, $user, $parent, array $rows, array $
 
 	$newqtys = array();
 	$newprices = array();
+	$newbarcodes = array();
+	$seenbarcodes = array();
 	foreach ($rows as $productid => $row) {
 		$qty = isset($qtys[$productid]) && is_string($qtys[$productid]) ? trim($qtys[$productid]) : '';
 		if ($qty !== '') {
@@ -338,6 +360,23 @@ function fastproductSaveStockAndPrices($db, $user, $parent, array $rows, array $
 			} elseif ((float) price2num($number, 'MU') !== fastproductPrice($row['product'], $basetype)) {
 				$newprices[$productid] = (float) price2num($number, 'MU');
 			}
+		}
+
+		// An empty barcode removes the current one. A row that is not posted keeps it.
+		if (isset($barcodes[$productid]) && is_string($barcodes[$productid])) {
+			$barcode = trim($barcodes[$productid]);
+			$barcodekey = dol_strtoupper($barcode);
+			if ($barcode !== '' && isset($seenbarcodes[$barcodekey])) {
+				$errors[] = $row['label'].': '.$langs->trans('ErrorBarCodeAlreadyUsed').' ('.$barcode.')';
+			} elseif ($barcode !== trim((string) $row['product']->barcode)) {
+				// Without a barcode numbering module, core does not check that the barcode is unique
+				if ($barcode !== '' && !fastproductIsBarcodeFree($db, $barcode, $productid)) {
+					$errors[] = $row['label'].': '.$langs->trans('ErrorBarCodeAlreadyUsed').' ('.$barcode.')';
+				} else {
+					$newbarcodes[$productid] = $barcode;
+				}
+			}
+			$seenbarcodes[$barcodekey] = true;
 		}
 	}
 
@@ -382,6 +421,29 @@ function fastproductSaveStockAndPrices($db, $user, $parent, array $rows, array $
 				$localtaxes = array($product->localtax1_type, $product->localtax1_tx, $product->localtax2_type, $product->localtax2_tx);
 				if ($product->updatePrice($newprice, $basetype, $user, $product->tva_tx, $minprice, 0, $product->tva_npr, $product->price_by_qty, 0, $localtaxes, (string) $product->default_vat_code) <= 0) {
 					$errors[] = $row['label'].': '.$langs->trans($product->error ? $product->error : 'Error');
+				}
+			}
+		}
+
+		if (empty($errors) && isset($newbarcodes[$productid])) {
+			// Fetch again: a price update above changes the stored product
+			$barcodeproduct = new Product($db);
+			$result = $barcodeproduct->fetch($productid);
+			if ($result > 0) {
+				if (empty($barcodeproduct->barcode_type)) {
+					// Same type as the parent, or the default type
+					$barcodeproduct->barcode_type = $parent->barcode_type ? $parent->barcode_type : getDolGlobalInt('PRODUIT_DEFAULT_BARCODE_TYPE');
+				}
+				$result = $barcodeproduct->fetchBarCode() < 0 ? -1 : 1;
+			}
+			if ($result > 0) {
+				$barcodeproduct->barcode = $newbarcodes[$productid];
+				$result = $barcodeproduct->update($productid, $user);
+			}
+			if ($result <= 0) {
+				$messages = array_unique(array_filter(array_merge(array($barcodeproduct->error), $barcodeproduct->errors)));
+				foreach (empty($messages) ? array('Error') : $messages as $message) {
+					$errors[] = $row['label'].': '.$langs->trans($message);
 				}
 			}
 		}
