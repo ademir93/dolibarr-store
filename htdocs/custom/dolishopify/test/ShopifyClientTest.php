@@ -301,7 +301,7 @@ class ShopifyClientTest extends TestCase
 		$http->pushJson(200, array('data' => array('bulkOperation' => array('id' => 'gid://shopify/BulkOperation/1', 'status' => 'RUNNING', 'url' => null))));
 		$http->pushJson(200, array('data' => array('bulkOperation' => array('id' => 'gid://shopify/BulkOperation/1', 'status' => 'COMPLETED', 'url' => 'https://storage.example.com/result.jsonl'))));
 		// Lines split in the middle of a JSON document and of a multibyte character
-		$http->streamChunks = array("{\"id\":\"gid://shopify/Product/1\",\"title\":\"Caf", "\xC3\xA9\"}\n{\"id\":\"gid://shopify/ProductVariant/2\",\"__par", "entId\":\"gid://shopify/Product/1\"}\n\n{\"id\":\"gid://shopify/Product/3\"}");
+		$http->streamChunks = array("{\"id\":\"gid://shopify/Product/1\",\"title\":\"Ros", "\xC3\xA9\"}\n{\"id\":\"gid://shopify/ProductVariant/2\",\"__par", "entId\":\"gid://shopify/Product/1\"}\n\n{\"id\":\"gid://shopify/Product/3\"}");
 
 		$rows = array();
 		$r = $http->client()->runBulkQuery('{ products { edges { node { id } } } }', function ($row) use (&$rows) {
@@ -310,7 +310,7 @@ class ShopifyClientTest extends TestCase
 
 		$this->assertTrue($r['ok'], $r['error']);
 		$this->assertSame(3, $r['rows']);
-		$this->assertSame("Caf\xC3\xA9", $rows[0]['title']);
+		$this->assertSame("Ros\xC3\xA9", $rows[0]['title']);
 		$this->assertSame('gid://shopify/Product/1', $rows[1]['__parentId']);
 		$this->assertSame('gid://shopify/Product/3', $rows[2]['id'], 'Last line without trailing newline is read');
 		$this->assertCount(1, $http->sleeps, 'One poll interval between RUNNING and COMPLETED');
