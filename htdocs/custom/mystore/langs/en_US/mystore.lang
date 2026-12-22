@@ -60,3 +60,8 @@ MYSTORE_POSBIND_WAREHOUSESTooltip = Products with stock above 0 in one of these 
 MyStorePosBindNotConfigured = POS Bind Store is not configured (select a category and at least one warehouse on the MyStore setup page).
 MyStorePosBindCategoryNotFound = POS Bind Store: product category %s not found.
 MyStorePosBindDone = %s product(s) linked to category "%s".
+
+#
+# TakePOS new invoice button
+#
+MyStoreNewInvoice = New Invoice
