@@ -1043,6 +1043,7 @@ PrintingDriverDesc
 MYSTORE_POSBIND_CATEGORY
 MYSTORE_POSBIND_WAREHOUSES
 MyStoreArea
+MyStoreNewInvoice
 MyStorePosBindCategoryNotFound
 MyStorePosBindDone
 MyStorePosBindNotConfigured
@@ -1134,8 +1135,11 @@ QuickCreateProductCreated
 QuickCreateQuantityToAdd
 QuickCreateSaved
 QuickCreateStockAndPrices
+QuickCreateQuantityForAll
 QuickCreateTitle
 QuickCreateVariant
+ShowStockByWarehouse
+StockByWarehouse
 QuickEdit
 Variations
 VariationsHelp

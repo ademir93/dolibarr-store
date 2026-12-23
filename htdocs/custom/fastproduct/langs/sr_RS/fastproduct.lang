@@ -24,3 +24,7 @@ QuickCreateSaved = Izmene su sačuvane
 ErrorQuickCreateNotAParent = Ovaj proizvod je varijanta. Otvorite brzo kreiranje na osnovnom proizvodu.
 ErrorQuickCreateUnknownProduct = Proizvod %s nije varijanta ovog proizvoda
 ErrorQuickCreateMultiprices = Cene se ovde ne mogu menjati kada su uključeni nivoi cena
+
+# Stock popup on the product list
+StockByWarehouse = Zalihe po magacinima
+ShowStockByWarehouse = Prikaži zalihe

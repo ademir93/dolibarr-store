@@ -134,7 +134,47 @@ class ActionsFastproduct
 	}
 
 	/**
-	 * Add the Quick Edit column to the fields of the product list, so it can be hidden from the column selector.
+	 * Check that the Stock column can be shown on the product list.
+	 *
+	 * @param  array<string,mixed> $parameters Hook parameters
+	 * @return bool                            True on the product list for a user who can read stocks
+	 */
+	private function canShowStock($parameters)
+	{
+		global $user;
+
+		return in_array('productservicelist', explode(':', (string) $parameters['context']))
+			&& isModEnabled('fastproduct')
+			&& isModEnabled('stock')
+			&& $user->hasRight('stock', 'lire');
+	}
+
+	/**
+	 * Limit the default columns of the product list to the ones used in the store.
+	 * The other columns stay available in the column selector, and a selection saved by a user wins.
+	 *
+	 * @param  array<string,mixed> $parameters Hook parameters
+	 * @return void
+	 */
+	private function setDefaultColumns($parameters)
+	{
+		global $type;
+
+		// The product list and the service list share the same page and hook context.
+		if (!in_array('productservicelist', explode(':', (string) $parameters['context'])) || (string) $type === '1') {
+			return;
+		}
+
+		// p.sellprice1 replaces p.sellprice when price levels are enabled.
+		$defaults = array('p.ref', 'p.barcode', 'p.sellprice', 'p.sellprice1', 'p.stock', 'ef.nopcommerce_external_id');
+		foreach ($parameters['arrayfields'] as $key => $field) {
+			$parameters['arrayfields'][$key]['checked'] = in_array($key, $defaults, true) ? '1' : '0';
+		}
+	}
+
+	/**
+	 * Set the default columns of the product list and add the Stock and Quick Edit columns to its fields,
+	 * so they can be hidden from the column selector.
 	 *
 	 * @param  array<string,mixed> $parameters Hook parameters
 	 * @param  CommonObject        $object     Current object
@@ -145,23 +185,32 @@ class ActionsFastproduct
 	{
 		global $langs;
 
-		if (!$this->canShowQuickEdit($parameters)) {
-			return 0;
-		}
+		$this->setDefaultColumns($parameters);
+
 		$langs->load('fastproduct@fastproduct');
 		// $parameters['arrayfields'] is a reference to the $arrayfields of the list
-		$parameters['arrayfields']['fastproduct.quickedit'] = array(
-			'label' => $langs->trans('QuickEdit'),
-			'checked' => '1',
-			'enabled' => '1',
-			'position' => 1100,
-		);
+		if ($this->canShowStock($parameters)) {
+			$parameters['arrayfields']['fastproduct.stock'] = array(
+				'label' => $langs->trans('StockByWarehouse'),
+				'checked' => '1',
+				'enabled' => '1',
+				'position' => 1090,
+			);
+		}
+		if ($this->canShowQuickEdit($parameters)) {
+			$parameters['arrayfields']['fastproduct.quickedit'] = array(
+				'label' => $langs->trans('QuickEdit'),
+				'checked' => '1',
+				'enabled' => '1',
+				'position' => 1100,
+			);
+		}
 
 		return 0;
 	}
 
 	/**
-	 * Print the empty search cell of the Quick Edit column.
+	 * Print the empty search cells of the Stock and Quick Edit columns.
 	 *
 	 * @param  array<string,mixed> $parameters Hook parameters
 	 * @param  CommonObject        $object     Current object
@@ -170,15 +219,19 @@ class ActionsFastproduct
 	 */
 	public function printFieldListOption($parameters, &$object, &$action)
 	{
+		$this->resprints = '';
+		if ($this->canShowStock($parameters) && !empty($parameters['arrayfields']['fastproduct.stock']['checked'])) {
+			$this->resprints .= '<td class="liste_titre"></td>';
+		}
 		if ($this->canShowQuickEdit($parameters) && !empty($parameters['arrayfields']['fastproduct.quickedit']['checked'])) {
-			$this->resprints = '<td class="liste_titre"></td>';
+			$this->resprints .= '<td class="liste_titre"></td>';
 		}
 
 		return 0;
 	}
 
 	/**
-	 * Print the title of the Quick Edit column.
+	 * Print the titles of the Stock and Quick Edit columns, and load the script of the stock popup.
 	 *
 	 * @param  array<string,mixed> $parameters Hook parameters
 	 * @param  CommonObject        $object     Current object
@@ -187,8 +240,15 @@ class ActionsFastproduct
 	 */
 	public function printFieldListTitle($parameters, &$object, &$action)
 	{
+		$this->resprints = '';
+		if ($this->canShowStock($parameters) && !empty($parameters['arrayfields']['fastproduct.stock']['checked'])) {
+			$this->resprints .= getTitleFieldOfList($parameters['arrayfields']['fastproduct.stock']['label'], 0, $_SERVER['PHP_SELF'], '', '', '', '', '', '', 'center ', 1);
+			$jsfile = '/fastproduct/js/stockpopup.js';
+			$this->resprints .= '<script src="'.dol_buildpath($jsfile, 1).'?v='.((int) filemtime(dol_buildpath($jsfile, 0))).'"></script>';
+			$parameters['totalarray']['nbfield']++;
+		}
 		if ($this->canShowQuickEdit($parameters) && !empty($parameters['arrayfields']['fastproduct.quickedit']['checked'])) {
-			$this->resprints = getTitleFieldOfList($parameters['arrayfields']['fastproduct.quickedit']['label'], 0, $_SERVER['PHP_SELF'], '', '', '', '', '', '', 'center ', 1);
+			$this->resprints .= getTitleFieldOfList($parameters['arrayfields']['fastproduct.quickedit']['label'], 0, $_SERVER['PHP_SELF'], '', '', '', '', '', '', 'center ', 1);
 			$parameters['totalarray']['nbfield']++;
 		}
 
@@ -196,8 +256,8 @@ class ActionsFastproduct
 	}
 
 	/**
-	 * Print the Quick Edit button of a product row. A variant opens Quick Create on its parent product.
-	 * Services get an empty cell, Quick Create only handles products.
+	 * Print the Stock and Quick Edit buttons of a product row. A variant opens them on its parent product.
+	 * Services get empty cells: Quick Create and the stock popup only handle products.
 	 *
 	 * @param  array<string,mixed> $parameters Hook parameters
 	 * @param  CommonObject        $object     Current object
@@ -208,21 +268,41 @@ class ActionsFastproduct
 	{
 		global $langs;
 
-		if (!$this->canShowQuickEdit($parameters) || empty($parameters['arrayfields']['fastproduct.quickedit']['checked'])) {
+		$this->resprints = '';
+		$showstock = $this->canShowStock($parameters) && !empty($parameters['arrayfields']['fastproduct.stock']['checked']);
+		$showquickedit = $this->canShowQuickEdit($parameters) && !empty($parameters['arrayfields']['fastproduct.quickedit']['checked']);
+		if (!$showstock && !$showquickedit) {
 			return 0;
 		}
 
 		$obj = $parameters['obj'];
-		$out = '<td class="center nowraponall">';
-		if ((int) $obj->fk_product_type == Product::TYPE_PRODUCT) {
-			$productid = empty($obj->fk_product_parent) ? (int) $obj->rowid : (int) $obj->fk_product_parent;
-			$url = dol_buildpath('/fastproduct/quickcreate.php', 1).'?id='.$productid.'&backtopage='.urlencode($_SERVER['REQUEST_URI']);
-			$out .= '<a class="butAction butActionSmall marginleftonly marginrightonly" href="'.dol_escape_htmltag($url).'">'.$langs->trans('QuickEdit').'</a>';
+		$isproduct = (int) $obj->fk_product_type == Product::TYPE_PRODUCT;
+		$productid = empty($obj->fk_product_parent) ? (int) $obj->rowid : (int) $obj->fk_product_parent;
+		$class = 'butAction butActionSmall marginleftonly marginrightonly';
+
+		if ($showstock) {
+			$this->resprints .= '<td class="center nowraponall">';
+			if ($isproduct) {
+				$this->resprints .= '<a class="'.$class.' fastproduct-stock-button" href="'.DOL_URL_ROOT.'/product/stock/product.php?id='.$productid.'"';
+				$this->resprints .= ' data-popup-url="'.dol_escape_htmltag(dol_buildpath('/fastproduct/ajax/stockbywarehouse.php', 1).'?id='.$productid).'"';
+				$this->resprints .= ' data-error="'.dol_escape_htmltag($langs->trans('Error')).'">'.$langs->trans('ShowStockByWarehouse').'</a>';
+			}
+			$this->resprints .= '</td>';
+			if (empty($parameters['i'])) {
+				$parameters['totalarray']['nbfield']++;
+			}
 		}
-		$out .= '</td>';
-		$this->resprints = $out;
-		if (empty($parameters['i'])) {
-			$parameters['totalarray']['nbfield']++;
+
+		if ($showquickedit) {
+			$this->resprints .= '<td class="center nowraponall">';
+			if ($isproduct) {
+				$url = dol_buildpath('/fastproduct/quickcreate.php', 1).'?id='.$productid.'&backtopage='.urlencode($_SERVER['REQUEST_URI']);
+				$this->resprints .= '<a class="'.$class.'" href="'.dol_escape_htmltag($url).'">'.$langs->trans('QuickEdit').'</a>';
+			}
+			$this->resprints .= '</td>';
+			if (empty($parameters['i'])) {
+				$parameters['totalarray']['nbfield']++;
+			}
 		}
 
 		return 0;
