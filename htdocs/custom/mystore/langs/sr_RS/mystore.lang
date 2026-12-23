@@ -14,3 +14,8 @@ MYSTORE_POSBIND_WAREHOUSESTooltip = Proizvodi sa zalihom većom od 0 u nekom od 
 MyStorePosBindNotConfigured = POS vezivanje prodavnice nije podešeno (izaberite kategoriju i bar jedan magacin na stranici podešavanja MyStore modula).
 MyStorePosBindCategoryNotFound = POS vezivanje prodavnice: kategorija proizvoda %s nije pronađena.
 MyStorePosBindDone = %s proizvod(a) povezano sa kategorijom "%s".
+
+#
+# TakePOS new invoice button
+#
+MyStoreNewInvoice = Nova faktura

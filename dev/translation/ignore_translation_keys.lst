@@ -1184,3 +1184,7 @@ DoliShopifyWarehouseCreated
 DoliShopifyWarnCurrency
 DoliShopifyWarnTaxesIncluded
 DoliShopifyWarnWarehouseMissing
+
+# Keys of other custom modules (fastproduct, mystore), defined in their own langs directories.
+QuickCreateQuantityForAll
+MyStoreNewInvoice

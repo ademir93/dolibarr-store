@@ -22,6 +22,7 @@
  *          screen, plus an Epson TM-T20 (80mm thermal) receipt layout.
  *
  * Registered on contexts 'takeposinvoice' and 'takeposfrontend' (see modMyStore module_parts).
+ * - ActionButtons: adds a "New invoice" button after the TakePOS payment button.
  * - completeTakePosInvoiceHeader: injects a "Refund" button next to the core
  *   "Create credit note" button and a modal to pick lines/quantities to return.
  * - doActions: handles action=refundlines (AJAX): creates a partial credit note,
@@ -698,6 +699,83 @@ class ActionsMystore
 			'paid' => $paid,
 			'message' => $message
 		));
+	}
+
+	/**
+	 * ActionButtons hook (context 'takeposfrontend', fired from takepos/index.php).
+	 * Adds a "New invoice" button right after the payment button(s), and drops the
+	 * core "New" button that it replaces (previously only hidden by mystore.css).
+	 *
+	 * Differences with the core New() function: a validated invoice on screen is simply
+	 * left, with no confirmation and no delete request, so an unfinished sale parked on
+	 * the same place is never wiped. Only a draft that has lines asks for confirmation.
+	 *
+	 * @param array<string,mixed>	$parameters		Hook metadata ('menus' = core buttons)
+	 * @param null|Object			$object			Not used
+	 * @param string				$action			Current action
+	 * @param HookManager			$hookmanager	Hook manager
+	 * @return int									0 = keep core buttons, 1 = replace them with $this->results
+	 */
+	public function ActionButtons($parameters, &$object, &$action, $hookmanager)
+	{
+		global $langs;
+
+		if (!in_array('takeposfrontend', (array) $hookmanager->contextarray) || empty($parameters['menus'])) {
+			return 0;
+		}
+
+		$langs->loadLangs(array('mystore@mystore', 'cashdesk'));
+
+		// The hook output is not printed by core here, so the function travels with the button title.
+		$script = '<script>
+function MyStoreNewInvoice() {
+	var currentid = parseInt($("#invoiceid").val()) || 0;
+
+	function startNewInvoice(params) {
+		invoiceid = 0;
+		$("#poslines").load("invoice.php?place=" + place + params);
+		ClearSearch(false);
+		$("#idcustomer").val("");
+	}
+
+	if (!currentid) {
+		startNewInvoice("");
+		return;
+	}
+	$.getJSON("'.DOL_URL_ROOT.'/takepos/ajax/ajax.php?action=getInvoice&token='.newToken().'&id=" + currentid, function (data) {
+		if (parseInt(data.status) !== '.((int) Facture::STATUS_DRAFT).') {
+			startNewInvoice("");
+			return;
+		}
+		if (data.lines && data.lines.length > 0 && !confirm("'.dol_escape_js($langs->transnoentitiesnoconv("ConfirmDiscardOfThisPOSSale"), 2).'")) {
+			return;
+		}
+		startNewInvoice("&action=delete&token='.newToken().'&invoiceid=" + currentid);
+	});
+}
+</script>';
+		$button = array(
+			'title' => '<span class="fa fa-file-invoice paddingrightonly"></span><div class="trunc">'.$langs->trans("MyStoreNewInvoice").'</div>'.$script,
+			'action' => 'MyStoreNewInvoice();',
+		);
+
+		$menus = array();
+		$position = -1;
+		foreach ($parameters['menus'] as $menu) {
+			$menuaction = empty($menu['action']) ? '' : $menu['action'];
+			if ($menuaction == 'New();') {
+				continue;
+			}
+			$menus[] = $menu;
+			if ($menuaction == 'CloseBill();' || $menuaction == 'DirectPayment();') {
+				$position = count($menus);
+			}
+		}
+		array_splice($menus, $position >= 0 ? $position : count($menus), 0, array($button));
+
+		$this->results = array($menus);
+
+		return 1;
 	}
 
 	/**
