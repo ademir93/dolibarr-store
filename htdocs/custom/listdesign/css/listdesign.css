@@ -1,0 +1,543 @@
+/* Copyright (C) 2026 Demir Agovic
+ *
+ * List Design: new look of the list tables.
+ * The stock level page (reassort.php) has a form without id, so it is matched by its name.
+ * Every rule needs html.listdesign, a class set by listdesign.js on the supported pages only.
+ */
+html.listdesign {
+	--ld-navy: #0b1a6e;
+	--ld-text: #1f2430;
+	--ld-muted: #5f6680;
+	--ld-red: #b3261e;
+	--ld-head: #e7eaf5;
+	--ld-head-sorted: #d3d9ee;
+	--ld-filter: #f6f7fb;
+	--ld-line: #e6e8f0;
+	--ld-border: #c3c8da;
+	--ld-hover: #f1f3fb;
+	--ld-selected: #e3e8fa;
+}
+
+/* Page header */
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .col-picto {
+	display: none;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .titre .print-barre-liste {
+	color: var(--ld-navy) !important;
+	font-size: 24px;
+	font-weight: bold;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .totalnboflines {
+	color: var(--ld-muted);
+	opacity: 1;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .listdesign-pagelabel {
+	color: var(--ld-muted);
+	margin-right: 8px;
+	padding: 0;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title div.pagination > ul {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+	color: var(--ld-muted);
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title input.pageplusone,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .paginationcombolimit .select2-selection {
+	box-sizing: border-box;
+	height: 32px;
+	border: 1px solid var(--ld-border) !important;
+	border-radius: 5px;
+	background: #fff;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .paginationafterarrows {
+	display: flex;
+	align-items: center;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .paginationafterarrows a.btnTitle:not(.btnTitlePlus) {
+	box-sizing: border-box;
+	min-width: 38px;
+	height: 34px;
+	margin: 0 0 0 -1px;
+	padding: 6px 8px;
+	border: 1px solid var(--ld-border);
+	border-radius: 0;
+	background: #fff;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .paginationafterarrows a.btnTitle:not(.btnTitlePlus) .btnTitle-icon {
+	color: var(--ld-navy);
+	font-size: 16px;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .paginationafterarrows a.btnTitle.btnTitleSelected {
+	background: var(--ld-head);
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .paginationafterarrows a.btnTitlePlus {
+	display: inline-flex;
+	align-items: center;
+	box-sizing: border-box;
+	width: auto;
+	height: 34px;
+	margin-left: 8px;
+	padding: 0 16px;
+	border: 1px solid var(--ld-navy);
+	border-radius: 5px;
+	background: var(--ld-navy);
+	color: #fff;
+	font-size: 14px;
+	font-weight: bold;
+	white-space: nowrap;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .paginationafterarrows a.btnTitlePlus::after {
+	content: attr(title);
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title .paginationafterarrows a.btnTitlePlus .btnTitle-icon {
+	display: none;
+}
+
+/* Strip above the table: category filter and column chooser */
+html.listdesign :is(#searchFormList, form[name="formulaire"]) div.liste_titre_bydiv {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 16px;
+	box-sizing: border-box;
+	min-height: 58px !important;
+	padding: 10px 12px;
+	border: 1px solid var(--ld-border);
+	border-bottom: 0;
+	border-radius: 8px 8px 0 0;
+	background: #fff;
+	color: var(--ld-text);
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) div.liste_titre_bydiv .divsearchfield {
+	float: none;
+	padding: 0;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) div.liste_titre_bydiv .select2-selection {
+	min-height: 32px;
+	border: 1px solid var(--ld-border) !important;
+	border-radius: 5px;
+	background: #fff;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) div.liste_titre_bydiv select.listdesign-active + .select2 .select2-selection {
+	border-color: var(--ld-navy) !important;
+	background: #eef1fc;
+}
+
+/* Text buttons */
+html.listdesign :is(#searchFormList, form[name="formulaire"]) dl.listdesign-columns dt a,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) button.button_search,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) button.button_removefilter,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) a.butActionSmall {
+	display: inline-block;
+	box-sizing: border-box;
+	width: auto;
+	height: 32px;
+	margin: 0 !important;
+	padding: 0 12px;
+	border: 1px solid var(--ld-border);
+	border-radius: 5px;
+	background: #fff;
+	box-shadow: none;
+	color: var(--ld-navy) !important;
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 30px;
+	text-decoration: none;
+	text-transform: none;
+	white-space: nowrap;
+	cursor: pointer;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) button.button_search,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) dl.listdesign-columns dt a:hover,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) button.button_removefilter:hover,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) a.butActionSmall:hover {
+	border-color: var(--ld-navy);
+	background: var(--ld-navy);
+	color: #fff !important;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) button.button_search:hover {
+	background: #1b2c8c;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) :is(a, button, input):focus-visible {
+	outline: 2px solid #5b6fd6;
+	outline-offset: 1px;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .listdesign-label {
+	padding: 0;
+	color: inherit !important;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) button.button_search .fas,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) button.button_removefilter .fas,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) dl.listdesign-columns dt a .fas {
+	display: none;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) dl.listdesign-columns {
+	height: 32px;
+	margin: 0 0 0 auto;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .liste_titre_bydiv > button.button_search {
+	margin-left: auto !important;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .liste_titre_bydiv > button.button_removefilter + dl.listdesign-columns {
+	margin-left: 0 !important;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) dl.listdesign-columns dd {
+	margin: 0;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) dl.listdesign-columns dd ul {
+	right: 0;
+	left: auto;
+	z-index: 10;
+	text-align: left;
+}
+
+/* Bar shown in place of the strip while rows are selected */
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .listdesign-bar {
+	display: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	box-sizing: border-box;
+	min-height: 58px;
+	padding: 10px 12px;
+	border: 1px solid var(--ld-navy);
+	border-radius: 8px 8px 0 0;
+	background: var(--ld-navy);
+	color: #fff;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]).listdesign-selecting .listdesign-bar {
+	display: flex;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]).listdesign-selecting .listdesign-bar ~ .liste_titre_bydiv {
+	display: none;
+}
+html.listdesign .listdesign-count {
+	font-weight: bold;
+	white-space: nowrap;
+}
+html.listdesign .listdesign-bar > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	width: auto;
+	margin: 0;
+}
+html.listdesign .listdesign-bar .select2-container {
+	width: 250px !important;
+	text-align: left;
+}
+html.listdesign .listdesign-bar .select2-selection {
+	height: 32px;
+	border: 0 !important;
+	border-radius: 5px !important;
+	background: #fff;
+}
+html.listdesign .listdesign-bar .select2-selection .select2-selection__rendered {
+	color: var(--ld-text);
+	line-height: 32px;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .listdesign-bar input.massactionconfirmed {
+	height: 32px;
+	margin: 0;
+	padding: 0 14px !important;
+	border: 0;
+	border-radius: 5px;
+	background: #fff !important;
+	color: var(--ld-navy) !important;
+	font-size: 14px;
+	font-weight: 600;
+	text-transform: none;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .listdesign-bar input.massactionconfirmed:disabled {
+	opacity: 0.6;
+}
+
+/* Table. Inline-size containment: a wide table scrolls in its box and no longer widens the page */
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .div-table-responsive {
+	contain: inline-size;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste {
+	border: 1px solid var(--ld-border) !important;
+	border-radius: 0 0 8px 8px;
+	color: var(--ld-text);
+	font-size: 14px;
+}
+/* No strip above the table */
+html.listdesign :is(#searchFormList, form[name="formulaire"]) :not(.liste_titre_bydiv) + .div-table-responsive > table.liste {
+	border-radius: 8px;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) :not(.liste_titre_bydiv) + .div-table-responsive > table.liste > tbody > tr.liste_titre > th:first-child {
+	border-top-left-radius: 7px;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) :not(.liste_titre_bydiv) + .div-table-responsive > table.liste > tbody > tr.liste_titre > th:last-child {
+	border-top-right-radius: 7px;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre > th {
+	box-sizing: border-box;
+	max-width: none !important;
+	height: 44px;
+	padding: 6px 8px;
+	border-bottom: 1px solid var(--ld-border);
+	background: var(--ld-head);
+	color: var(--ld-navy);
+	font-size: 13px;
+	font-weight: bold;
+	opacity: 1;
+	white-space: nowrap;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre > th.liste_titre_sel {
+	background: var(--ld-head-sorted);
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre > th a {
+	color: var(--ld-navy);
+	font-weight: bold !important;
+}
+
+/* Sort arrows. Core puts "imgdown" on an ascending sort */
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste th .imgdown,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste th .imgup {
+	display: none;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste th > a.reposition::after {
+	content: "\25B2\A\25BC";
+	display: inline-block;
+	margin-left: 5px;
+	color: #7d88b8;
+	font-size: 7px;
+	line-height: 7px;
+	vertical-align: middle;
+	white-space: pre;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste th.liste_titre_sel > a.reposition::after {
+	color: var(--ld-navy);
+	font-size: 9px;
+	line-height: 9px;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste th.liste_titre_sel:has(.imgdown) > a.reposition::after {
+	content: "\25B2";
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste th.liste_titre_sel:has(.imgup) > a.reposition::after {
+	content: "\25BC";
+}
+
+/* Filter row */
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter {
+	background: var(--ld-filter) !important;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter > td {
+	box-sizing: border-box;
+	height: 48px;
+	padding: 7px 8px;
+	border-bottom: 1px solid var(--ld-border);
+	background: var(--ld-filter);
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter input[type="text"]:not(.select2-search__field) {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 130px;
+	max-width: 270px;
+	height: 32px;
+	padding: 0 8px;
+	border: 1px solid var(--ld-border) !important;
+	border-radius: 5px;
+	background: #fff;
+	color: var(--ld-text);
+	font-size: 14px;
+	text-align: left;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter input::placeholder {
+	color: #6f7690;
+	opacity: 1;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter input[type="text"]:focus,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter input.listdesign-active,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter select.listdesign-active + .select2 .select2-selection {
+	border-color: var(--ld-navy) !important;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter input.listdesign-active,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter select.listdesign-active + .select2 .select2-selection {
+	background: #eef1fc;
+	box-shadow: 0 0 0 1px var(--ld-navy);
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter > td.listdesign-buttons {
+	text-align: center;
+	white-space: nowrap;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter > td.listdesign-buttons input[type="text"] {
+	width: 130px;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste td.listdesign-buttons {
+	max-width: none;
+	direction: ltr;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) td.listdesign-buttons button + button,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) td.listdesign-buttons > button:not(:first-child) {
+	margin-left: 8px !important;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter input.maxwidthdate[type="text"]:not(.select2-search__field) {
+	width: 105px;
+	min-width: 105px;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter .select2-selection--single,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) div.liste_titre_bydiv .select2-selection--single {
+	box-sizing: border-box;
+	height: 32px;
+	border: 1px solid var(--ld-border) !important;
+	border-radius: 5px;
+	background: #fff;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_titre_filter .select2-selection--single .select2-selection__rendered,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) div.liste_titre_bydiv .select2-selection--single .select2-selection__rendered {
+	line-height: 30px;
+}
+/* List of a select in the last column: must not go past the right side of the page */
+html.listdesign body .select2-container.select2-container--open.onrightofpage:not(.graphtype):not(.yesno) .select2-dropdown.ui-dialog {
+	min-width: 140px !important;
+}
+html.listdesign body .select2-container.select2-container--open.onrightofpage .select2-results__option,
+html.listdesign body .select2-container.select2-container--open.onrightofpage .select2-results__option * {
+	white-space: normal !important;
+	overflow-wrap: anywhere;
+}
+
+/* Total row */
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr.liste_total > td {
+	box-sizing: border-box;
+	height: 44px;
+	padding: 5px 8px;
+	border-top: 1px solid var(--ld-border);
+	border-bottom: 0;
+	background: var(--ld-filter);
+	color: var(--ld-navy);
+	font-weight: bold;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Rows */
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) {
+	background: #fff !important;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total):hover {
+	background: var(--ld-hover) !important;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total):has(input.checkforselect:checked) {
+	background: var(--ld-selected) !important;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) > td {
+	box-sizing: border-box;
+	height: 44px;
+	padding: 5px 8px;
+	border-bottom: 1px solid var(--ld-line);
+	color: var(--ld-text);
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total):last-child > td {
+	border-bottom: 0;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) > td.right {
+	font-variant-numeric: tabular-nums;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) a.classforajaxtooltip {
+	color: var(--ld-navy);
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) > td:first-child > a,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) > td:nth-child(2) > a,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) > td:nth-child(2) td > a:first-child,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) > td:nth-child(2) a.classforajaxtooltip {
+	font-weight: 600;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) > td:nth-child(2) > a > .fas,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) > td:nth-child(2) td > a:first-child > .fas,
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) a.classforajaxtooltip > .fas {
+	display: none;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste .amount {
+	color: inherit;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) .listdesign-tax {
+	color: var(--ld-muted);
+	font-size: 12px;
+	text-transform: lowercase;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste td.right.nowraponall:empty::before {
+	content: "\2014";
+	color: var(--ld-muted);
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste > tbody > tr:not(.liste_titre, .liste_titre_filter, .trkanban, .liste_total) > td.listdesign-zero {
+	color: var(--ld-red);
+	font-weight: 600;
+}
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste input[type="checkbox"] {
+	accent-color: var(--ld-navy);
+}
+
+/* Status labels: same meaning as the colors of core, softer. Not used in the color-blind modes */
+html.listdesign :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status:not(.badge-dot) {
+	padding: 5px 9px;
+	border: 0;
+	border-radius: 4px;
+	font-size: 13px;
+	font-weight: 600 !important;
+}
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status0:not(.badge-dot),
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status5:not(.badge-dot),
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status6:not(.badge-dot),
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status9:not(.badge-dot) {
+	background-color: #e9ecf3 !important;
+	color: #4f566e !important;
+}
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status1:not(.badge-dot),
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status1b:not(.badge-dot),
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status2:not(.badge-dot),
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status3:not(.badge-dot) {
+	background-color: #fdebc0 !important;
+	color: #6b4700 !important;
+}
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status4:not(.badge-dot),
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status4b:not(.badge-dot),
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status7:not(.badge-dot),
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status11:not(.badge-dot) {
+	background-color: #d9efe1 !important;
+	color: #1c5a38 !important;
+}
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status8:not(.badge-dot),
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status10:not(.badge-dot) {
+	background-color: #f9dedb !important;
+	color: #8c1d17 !important;
+}
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status:not(.badge-dot)[data-status-element="commande"][data-status="2"] {
+	background-color: #dfe5fb !important;
+	color: #0b1a6e !important;
+}
+html.listdesign body:not([class*="colorblind-"]) :is(#searchFormList, form[name="formulaire"]) table.liste .badge-status:not(.badge-dot)[data-status-element="commande"][data-status="3"] {
+	background-color: #d9efe1 !important;
+	color: #1c5a38 !important;
+}
+
+@media (max-width: 767px) {
+	html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title tr.toptitle,
+	html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title tr.toptitle > td:not(.col-picto) {
+		display: block;
+		width: auto;
+		height: auto !important;
+		text-align: left;
+	}
+	html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title div.pagination {
+		float: none;
+		height: auto;
+	}
+	html.listdesign :is(#searchFormList, form[name="formulaire"]) .table-fiche-title div.pagination > ul {
+		justify-content: flex-start;
+		height: auto;
+	}
+	html.listdesign :is(#searchFormList, form[name="formulaire"]) dl.listdesign-columns {
+		margin-left: 0;
+	}
+	html.listdesign :is(#searchFormList, form[name="formulaire"]) dl.listdesign-columns dd ul {
+		right: auto;
+		left: 0;
+	}
+}
