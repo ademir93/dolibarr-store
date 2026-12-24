@@ -1,3 +1,7 @@
 # Translation file for List Design module - Serbian (Latin)
 ModuleListDesignName = Dizajn lista
-ModuleListDesignDesc = Novi izgled tabela sa listama. Samo vizuelna promena
+ModuleListDesignDesc = Novi izgled tabela sa listama, zaglavlja i bočnog menija. Samo vizuelna promena
+NavMore = Još
+NavHide = Sakrij meni
+NavShow = Prikaži meni
+NavMain = Glavni meni

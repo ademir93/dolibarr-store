@@ -74,10 +74,11 @@ class modListDesign extends DolibarrModules
 		$this->picto = 'list';
 
 		// Define features supported by module
-		// Visual only: one CSS and one JS file. Both are inactive outside the pages listed in listdesign.js.
+		// Visual only. listdesign.*: list tables, inactive outside the pages listed in listdesign.js.
+		// sidebar.*: top header and left sidebar, inactive on pages without header.
 		$this->module_parts = array(
-			'css' => array('/listdesign/css/listdesign.css'),
-			'js' => array('/listdesign/js/listdesign.js'),
+			'css' => array('/listdesign/css/listdesign.css', '/listdesign/css/sidebar.css'),
+			'js' => array('/listdesign/js/listdesign.js', '/listdesign/js/sidebar.js.php'),
 		);
 
 		// Data directories to create when module is enabled
