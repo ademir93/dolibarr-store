@@ -24,3 +24,7 @@ QuickCreateSaved = Changes saved
 ErrorQuickCreateNotAParent = This product is a variant. Open Quick Create on its parent product.
 ErrorQuickCreateUnknownProduct = Product %s is not a variant of this product
 ErrorQuickCreateMultiprices = Prices cannot be changed here when price levels are enabled
+
+# Stock popup on the product list
+StockByWarehouse = Stock by warehouse
+ShowStockByWarehouse = Show stock

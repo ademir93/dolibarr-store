@@ -1043,6 +1043,7 @@ PrintingDriverDesc
 MYSTORE_POSBIND_CATEGORY
 MYSTORE_POSBIND_WAREHOUSES
 MyStoreArea
+MyStoreNewInvoice
 MyStorePosBindCategoryNotFound
 MyStorePosBindDone
 MyStorePosBindNotConfigured
@@ -1134,8 +1135,11 @@ QuickCreateProductCreated
 QuickCreateQuantityToAdd
 QuickCreateSaved
 QuickCreateStockAndPrices
+QuickCreateQuantityForAll
 QuickCreateTitle
 QuickCreateVariant
+ShowStockByWarehouse
+StockByWarehouse
 QuickEdit
 Variations
 VariationsHelp
@@ -1188,3 +1192,11 @@ DoliShopifyWarnWarehouseMissing
 # Keys of other custom modules (fastproduct, mystore), defined in their own langs directories.
 QuickCreateQuantityForAll
 MyStoreNewInvoice
+
+# htdocs/custom/listdesign/ (List Design module): same cause as the
+# MyStore block above - keys are defined in
+# htdocs/custom/listdesign/langs/*/*.lang, outside this script's LANG_DIR.
+NavHide
+NavMain
+NavMore
+NavShow

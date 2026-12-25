@@ -465,3 +465,44 @@ function fastproductSaveStockAndPrices($db, $user, $parent, array $rows, array $
 	$db->commit();
 	return 1;
 }
+
+/**
+ * Physical stock of products in each warehouse.
+ *
+ * @param	DoliDB		$db				Database handler
+ * @param	int[]		$productids		Product ids
+ * @return	array{warehouses:array<int,string>,qty:array<int,array<int,float>>}|int
+ *										Warehouse names indexed by id and sorted by name, and non zero quantities
+ *										indexed by product id then warehouse id. -1 on error.
+ *										A closed warehouse is listed only if it holds some of these products.
+ */
+function fastproductGetStockByWarehouse($db, array $productids)
+{
+	require_once DOL_DOCUMENT_ROOT.'/product/stock/class/entrepot.class.php';
+
+	$productids = array_map('intval', $productids);
+	$result = array('warehouses' => array(), 'qty' => array());
+
+	$sql = "SELECT e.rowid, e.ref, e.statut, ps.fk_product, ps.reel";
+	$sql .= " FROM ".$db->prefix()."entrepot as e";
+	$sql .= " LEFT JOIN ".$db->prefix()."product_stock as ps ON ps.fk_entrepot = e.rowid AND ps.reel <> 0";
+	$sql .= " AND ps.fk_product IN (".$db->sanitize(implode(',', $productids)).")";
+	$sql .= " WHERE e.entity IN (".getEntity('stock').")";
+	$sql .= " ORDER BY e.ref, e.rowid";
+	$resql = $db->query($sql);
+	if (!$resql) {
+		return -1;
+	}
+	while ($obj = $db->fetch_object($resql)) {
+		if ((int) $obj->statut === Entrepot::STATUS_CLOSED && $obj->fk_product === null) {
+			continue;
+		}
+		$result['warehouses'][(int) $obj->rowid] = (string) $obj->ref;
+		if ($obj->fk_product !== null) {
+			$result['qty'][(int) $obj->fk_product][(int) $obj->rowid] = (float) $obj->reel;
+		}
+	}
+	$db->free($resql);
+
+	return $result;
+}
