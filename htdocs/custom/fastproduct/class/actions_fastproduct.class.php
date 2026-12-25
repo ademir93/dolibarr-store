@@ -210,6 +210,98 @@ class ActionsFastproduct
 	}
 
 	/**
+	 * Add the stock of each product with all its variants to the query of the product list.
+	 *
+	 * @param  array<string,mixed> $parameters Hook parameters
+	 * @param  CommonObject        $object     Current object
+	 * @param  string              $action     Current action
+	 * @return int                             0
+	 */
+	public function printFieldListSelect($parameters, &$object, &$action)
+	{
+		$this->resprints = '';
+		if (!$this->canShowStock($parameters)) {
+			return 0;
+		}
+
+		$sum = "SELECT SUM(fps.reel) FROM ".$this->db->prefix()."product_stock as fps";
+		$sum .= " INNER JOIN ".$this->db->prefix()."entrepot as fpe ON fpe.rowid = fps.fk_entrepot AND fpe.entity IN (".getEntity('stock').")";
+		$total = "COALESCE((".$sum." WHERE fps.fk_product = p.rowid), 0)";
+		if (isModEnabled('variants')) {
+			$total .= " + COALESCE((".$sum;
+			$total .= " INNER JOIN ".$this->db->prefix()."product_attribute_combination as fpc ON fpc.fk_product_child = fps.fk_product";
+			$total .= " WHERE fpc.fk_product_parent = p.rowid), 0)";
+		}
+		$this->resprints = ", ".$total." as fastproduct_totalstock";
+
+		return 0;
+	}
+
+	/**
+	 * Sort the product list by the total stock when the user sorts by physical stock.
+	 * This is the last hook before core adds the sort to the query.
+	 *
+	 * @param  array<string,mixed> $parameters Hook parameters
+	 * @param  CommonObject        $object     Current object
+	 * @param  string              $action     Current action
+	 * @return int                             0
+	 */
+	public function printFieldListWhere($parameters, &$object, &$action)
+	{
+		global $sortfield;
+
+		$this->resprints = '';
+		if ($sortfield === 'p.stock' && $this->canShowStock($parameters)) {
+			$sortfield = 'fastproduct_totalstock,p.ref';
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Give the sort field of core back after the query, for the links and the arrow of the column titles.
+	 *
+	 * @param  array<string,mixed> $parameters Hook parameters
+	 * @param  CommonObject        $object     Current object
+	 * @param  string              $action     Current action
+	 * @return int                             0
+	 */
+	public function printFieldListSearchParam($parameters, &$object, &$action)
+	{
+		global $sortfield;
+
+		$this->resprints = '';
+		if ($sortfield === 'fastproduct_totalstock,p.ref') {
+			$sortfield = 'p.stock';
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Use the total stock as physical stock of a row of the product list.
+	 *
+	 * @param  array<string,mixed> $parameters Hook parameters
+	 * @param  CommonObject        $object     Product object used by core for all rows
+	 * @param  string              $action     Current action
+	 * @return int                             0, core still fills the object
+	 */
+	public function loadStaticObject($parameters, &$object, &$action)
+	{
+		if (!$this->canShowStock($parameters) || !isset($parameters['staticdata']->fastproduct_totalstock)) {
+			return 0;
+		}
+
+		if (!$object instanceof FastProductListProduct) {
+			dol_include_once('/fastproduct/class/fastproductlistproduct.class.php');
+			$object = new FastProductListProduct($this->db);
+		}
+		$object->totalstock = (float) price2num($parameters['staticdata']->fastproduct_totalstock, 'MS');
+
+		return 0;
+	}
+
+	/**
 	 * Print the empty search cells of the Stock and Quick Edit columns.
 	 *
 	 * @param  array<string,mixed> $parameters Hook parameters
