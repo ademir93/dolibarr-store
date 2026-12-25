@@ -19,7 +19,7 @@
  * \file    custom/mystore/class/actions_mystore.class.php
  * \ingroup mystore
  * \brief   Hooks for MyStore module: partial refund (credit note) from the TakePOS
- *          screen, plus an Epson TM-T20 (80mm thermal) receipt layout.
+ *          screen, plus an Epson TM-T20II (80mm thermal) receipt layout.
  *
  * Registered on contexts 'takeposinvoice' and 'takeposfrontend' (see modMyStore module_parts).
  * - ActionButtons: adds a "New invoice" button after the TakePOS payment button.
@@ -1065,6 +1065,7 @@ function MyStoreNewInvoice() {
 		// --- Payments + change (no payment data is in scope at the hook; query it) ---
 		$payments = array();
 		$totalchange = 0;
+		$saledate = 0;
 		$sql = "SELECT p.datep as date, p.num_paiement as num, pf.amount as amount, p.pos_change as pos_change, cp.code as code";
 		$sql .= " FROM ".MAIN_DB_PREFIX."paiement_facture as pf";
 		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."paiement as p ON p.rowid = pf.fk_paiement";
@@ -1074,37 +1075,56 @@ function MyStoreNewInvoice() {
 		$resql = $this->db->query($sql);
 		if ($resql) {
 			while ($row = $this->db->fetch_object($resql)) {
-				$label = $langs->transnoentitiesnoconv("PaymentTypeShort".$row->code);
+				// Core has no Serbian text for these payment types, so MyStore provides its own.
+				$ownlabels = array('LIQ' => 'MyStoreReceiptCash', 'CB' => 'MyStoreReceiptCard', 'CHQ' => 'MyStoreReceiptCheck');
+				$labelkey = isset($ownlabels[$row->code]) ? $ownlabels[$row->code] : 'PaymentTypeShort'.$row->code;
+				$label = $langs->transnoentitiesnoconv($labelkey);
 				if ($label == "PaymentTypeShort".$row->code) {
 					$label = $row->code;
+				}
+				if (!$saledate) {
+					$saledate = $this->db->jdate($row->date);
 				}
 				$payments[] = array('label' => $label, 'amount' => (float) $row->amount);
 				$totalchange += (float) $row->pos_change;
 			}
 			$this->db->free($resql);
 		}
+		// The invoice date has no time part, so use the time of the first payment.
+		if (!$saledate) {
+			$saledate = $object->date_creation ? $object->date_creation : dol_now();
+		}
 
 		// ------------------------------------------------------------------ output
 		$out = '<style>
 * { margin:0; padding:0; box-sizing:border-box; }
-body { width:72mm; margin:0 auto; padding:2mm 0; color:#000; background:#fff;
-       font-family:"Courier New",Consolas,monospace; font-size:12px; line-height:1.25; }
-.tm-c { text-align:center; } .tm-r { text-align:right; } .tm-l { text-align:left; }
+body { width:72mm; margin:0 auto; padding:2mm 1mm; color:#000; background:#fff;
+       font-family:Consolas,"DejaVu Sans Mono","Liberation Mono","Courier New",monospace; font-size:13px; line-height:1.25; }
+.tm-c { text-align:center; } .tm-l { text-align:left; overflow-wrap:anywhere; }
 .tm-b { font-weight:bold; }
-.tm-name { font-size:16px; font-weight:bold; }
-.tm-big { font-size:15px; }
-.tm-sep { border:0; border-top:1px dashed #000; margin:4px 0; }
+.tm-name { font-size:17px; font-weight:bold; }
+.tm-date { font-size:15px; font-weight:bold; }
+.tm-total { font-size:18px; font-weight:bold; }
+.tm-sep { border:0; border-top:1px dashed #000; margin:5px 0; }
 .tm-row { display:flex; justify-content:space-between; align-items:baseline; gap:6px; }
 .tm-row > span:last-child { white-space:nowrap; }
-.tm-item { margin:2px 0; }
-.tm-muted { font-size:11px; }
-@media print { @page { margin:0; size:72mm auto; } body { width:72mm; } }
+.tm-item { margin:4px 0; }
+.tm-item, .tm-total { break-inside:avoid; }
+.tm-muted { font-size:12px; }
+/* No page size here: the roll size (80mm) comes from the Epson driver. */
+@page { margin:0; }
 </style>
 ';
 		$out .= '<div id="tm-receipt">';
 
-		// Company header
-		$out .= '<div class="tm-c tm-name">'.dol_escape_htmltag($mysoc->name).'</div>';
+		// Date and time of the sale, in the timezone of the cashier's browser
+		if (!getDolGlobalInt('TAKEPOS_HIDE_DATE_OF_PRINTING')) {
+			$out .= '<div class="tm-row tm-date"><span>'.dol_print_date($saledate, 'day', 'tzuserrel').'</span><span>'.dol_print_date($saledate, 'hour', 'tzuserrel').'</span></div>';
+			$out .= '<hr class="tm-sep">';
+		}
+
+		// Title, then company details
+		$out .= '<div class="tm-c tm-name">'.$langs->transnoentitiesnoconv("MyStoreReceiptTitle").'</div>';
 		$addr = array();
 		if (!empty($mysoc->address)) {
 			$addr[] = dol_escape_htmltag($mysoc->address);
@@ -1133,16 +1153,15 @@ body { width:72mm; margin:0 auto; padding:2mm 0; color:#000; background:#fff;
 
 		$out .= '<hr class="tm-sep">';
 
-		// Receipt meta (ref, date, terminal)
+		// Receipt meta (ref, terminal)
 		$receiptlabel = getDolGlobalString('TAKEPOS_RECEIPT_NAME');
 		if ($receiptlabel === '') {
-			$receiptlabel = $langs->transnoentitiesnoconv("InvoiceRef");
+			$receiptlabel = $langs->transnoentitiesnoconv("MyStoreReceiptNumber");
 		}
 		$out .= '<div class="tm-row"><span>'.dol_escape_htmltag($receiptlabel).'</span><span class="tm-b">'.dol_escape_htmltag($object->ref).'</span></div>';
-		if (!getDolGlobalInt('TAKEPOS_HIDE_DATE_OF_PRINTING')) {
-			$out .= '<div class="tm-row"><span>'.$langs->transnoentitiesnoconv("Date").'</span><span>'.dol_print_date($object->date ? $object->date : dol_now(), 'dayhour').'</span></div>';
-		}
-		$out .= '<div class="tm-row"><span>'.$langs->transnoentitiesnoconv("PointOfSale").'</span><span>'.dol_escape_htmltag($term).'</span></div>';
+		// Terminal that made the invoice; it can differ from the current one on a reprint.
+		$posterminal = !empty($object->pos_source) ? $object->pos_source : $term;
+		$out .= '<div class="tm-row"><span>'.$langs->transnoentitiesnoconv("PointOfSale").'</span><span>'.dol_escape_htmltag($posterminal).'</span></div>';
 
 		// Customer (optional)
 		if (getDolGlobalInt('TAKEPOS_SHOW_CUSTOMER') && $object->socid > 0) {
@@ -1155,6 +1174,7 @@ body { width:72mm; margin:0 auto; padding:2mm 0; color:#000; background:#fff;
 		$out .= '<hr class="tm-sep">';
 
 		// Line items: label on its own line, then "qty x unit" + line total
+		$out .= '<div class="tm-row tm-b"><span>'.$langs->transnoentitiesnoconv("Qty").' x '.$langs->transnoentitiesnoconv("Price").'</span><span>'.$langs->transnoentitiesnoconv("Amount").'</span></div>';
 		if (is_array($object->lines)) {
 			foreach ($object->lines as $line) {
 				$label = !empty($line->product_label) ? $line->product_label : $line->desc;
@@ -1162,8 +1182,8 @@ body { width:72mm; margin:0 auto; padding:2mm 0; color:#000; background:#fff;
 				$unit = ($line->qty != 0) ? ($showht ? $line->total_ht / $line->qty : $line->total_ttc / $line->qty) : 0;
 				$linetotal = $showht ? $line->total_ht : $line->total_ttc;
 				$out .= '<div class="tm-item">';
-				$out .= '<div class="tm-l">'.dol_escape_htmltag($label).'</div>';
-				$out .= '<div class="tm-row tm-muted"><span>'.price2num($line->qty).' x '.price($unit, 0, $langs, 0, -1, -1, $currency).'</span><span class="tm-b">'.price($linetotal, 0, $langs, 0, -1, -1, $currency).'</span></div>';
+				$out .= '<div class="tm-l tm-b">'.dol_escape_htmltag($label).'</div>';
+				$out .= '<div class="tm-row"><span>'.price2num($line->qty).' x '.price($unit, 0, $langs, 0, -1, -1, $currency).'</span><span class="tm-b">'.price($linetotal, 0, $langs, 0, -1, -1, $currency).'</span></div>';
 				$out .= '</div>';
 			}
 		}
@@ -1183,7 +1203,7 @@ body { width:72mm; margin:0 auto; padding:2mm 0; color:#000; background:#fff;
 				$out .= '<div class="tm-row tm-muted"><span>'.$langs->transnoentitiesnoconv("VAT").' '.vatrate($rate, true).'</span><span>'.price($g['vat'], 0, $langs, 0, -1, -1, $currency).'</span></div>';
 			}
 		}
-		$out .= '<div class="tm-row tm-big tm-b"><span>'.$langs->transnoentitiesnoconv("TotalTTC").'</span><span>'.price($object->total_ttc, 0, $langs, 0, -1, -1, $currency).'</span></div>';
+		$out .= '<div class="tm-row tm-total"><span>'.$langs->transnoentitiesnoconv("MyStoreReceiptTotalToPay").'</span><span>'.price($object->total_ttc, 0, $langs, 0, -1, -1, $currency).'</span></div>';
 
 		// Payments + change
 		if (count($payments)) {

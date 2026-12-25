@@ -65,3 +65,9 @@ MyStorePosBindDone = %s product(s) linked to category "%s".
 # TakePOS new invoice button
 #
 MyStoreNewInvoice = New Invoice
+MyStoreReceiptTotalToPay = TO PAY
+MyStoreReceiptTitle = Invoice
+MyStoreReceiptNumber = Invoice ref.
+MyStoreReceiptCash = Cash
+MyStoreReceiptCard = Credit card
+MyStoreReceiptCheck = Check
