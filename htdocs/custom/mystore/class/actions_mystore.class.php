@@ -1092,7 +1092,7 @@ function MyStoreNewInvoice() {
 	 *
 	 * Fires from htdocs/takepos/receipt.php on context 'takeposfrontend'
 	 * (action 'TakeposReceipt'). receipt.php has already emitted <html><head> (via
-	 * top_htmlhead) and <body>; when we set $hookmanager->resPrint it is printed and
+	 * top_htmlhead) and <body>; when we set $this->resprints it is printed and
 	 * the page returns immediately, skipping the whole default receipt. So we output
 	 * BODY CONTENT ONLY (with our own inline <style>), sized for an 80mm thermal roll
 	 * (~72mm printable), monospace, and we trigger window.print() ourselves.
@@ -1207,6 +1207,8 @@ body { width:72mm; margin:0 auto; padding:2mm 1mm; color:#000; background:#fff;
 .tm-muted { font-size:12px; }
 /* No page size here: the roll size (80mm) comes from the Epson driver. */
 @page { margin:0; }
+/* Left-align on paper: a browser set to A4 would center the receipt outside the 72mm print head (blank slip). */
+@media print { body { margin:0; } }
 </style>
 ';
 		$out .= '<div id="tm-receipt">';
@@ -1322,7 +1324,7 @@ body { width:72mm; margin:0 auto; padding:2mm 1mm; color:#000; background:#fff;
 		// We took over the page before its auto window.print(); trigger it ourselves.
 		$out .= '<script>window.onload = function () { window.print(); };</script>';
 
-		$hookmanager->resPrint = $out;
+		$this->resprints = $out;
 
 		return 0;
 	}
