@@ -1,0 +1,937 @@
+/* Copyright (C) 2026 Demir Agovic
+ *
+ * List Design: new look of the top header and of the left sidebar.
+ * Every rule needs html.ld-nav, a class set by sidebar.js.php. Without it the page keeps the core look.
+ * Screen only: printed pages keep the core look too.
+ */
+
+/* Elements added by the script. Hidden where the new look does not use them (other screen size, print). */
+.ld-more,
+.ld-nav-toggle,
+.ld-search-open,
+.ld-nav-title,
+.ld-fly-label,
+.ld-fallback,
+.ld-phone-title,
+.ld-main-title,
+.ld-overlay {
+	display: none;
+}
+
+/* Every screen size */
+@media screen {
+	html.ld-nav {
+		--ld-nav-bg: #263c5c;
+		--ld-nav-text: #dbe3f0;
+		--ld-nav-hover: #35507a;
+		--ld-nav-active: #0b1a6e;
+		--ld-nav-height: 56px;
+		--ld-side-bg: #f6f7fb;
+		--ld-side-text: #1f2430;
+		--ld-side-muted: #5c627a;
+		--ld-side-hover: #e7eaf5;
+		--ld-side-current: #dde3f7;
+	}
+
+	/* Bar */
+	html.ld-nav #id-top {
+		display: flex;
+		align-items: center;
+		box-sizing: border-box;
+		height: var(--ld-nav-height);
+		padding: 0 12px;
+		border-bottom: 0;
+		background: var(--ld-nav-bg);
+		color: var(--ld-nav-text);
+	}
+	html.ld-nav #id-top #tmenu_tooltip {
+		flex: 1 1 0;
+		min-width: 0;
+		padding: 0;
+	}
+	/* Until the script has placed the entries that do not fit into "More" */
+	html.ld-nav:not(.ld-nav-ready) #id-top #tmenu_tooltip {
+		overflow: hidden;
+	}
+
+	/* Tools and user */
+	html.ld-nav #id-top .login_block {
+		display: flex !important;
+		position: static;
+		flex: none;
+		align-items: center;
+		width: auto;
+		min-width: 0;
+		max-width: none;
+		height: 40px;
+		margin-left: 12px;
+		padding: 0;
+		background: none;
+		line-height: normal;
+	}
+	html.ld-nav #id-top .login_block_tools,
+	html.ld-nav #id-top .login_block_other,
+	html.ld-nav #id-top .login_block_user {
+		display: flex;
+		align-items: center;
+		width: auto;
+		max-width: none;
+		height: 40px;
+		margin: 0;
+		line-height: normal;
+	}
+	/* Core floats these elements to the right, so the last one in the code is the first one on screen */
+	html.ld-nav #id-top .login_block_other {
+		gap: 4px;
+	}
+	html.ld-nav #id-top .login_block_other .login_block_elem {
+		float: none;
+		height: auto;
+		padding: 0 !important;
+		line-height: normal;
+	}
+	html.ld-nav #id-top .login_block_other .login_block_elem > a {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 40px;
+		border-radius: 6px;
+	}
+	html.ld-nav #id-top .login_block_other .login_block_elem > a:hover {
+		background: var(--ld-nav-hover);
+	}
+	html.ld-nav #id-top .login_block .atoplogin {
+		color: var(--ld-nav-text) !important;
+		text-decoration: none !important;
+	}
+	html.ld-nav #id-top .login_block_other .atoplogin {
+		padding: 0;
+		font-size: 18px;
+	}
+	html.ld-nav .login_block_other .helppresentcircle,
+	html.ld-nav .login_block_other .ld-nav-version {
+		display: none !important;
+	}
+	html.ld-nav #id-top .login_block_user .login_block_elem {
+		float: none;
+		height: auto;
+		padding: 0 !important;
+	}
+	html.ld-nav #id-top .login-dropdown-a {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 40px;
+		padding: 0 8px;
+		border-radius: 6px;
+		color: var(--ld-nav-text);
+	}
+	html.ld-nav #id-top .login-dropdown-a:hover,
+	html.ld-nav #id-top .open > .login-dropdown-a {
+		background: var(--ld-nav-hover);
+		color: #fff;
+	}
+	html.ld-nav #id-top .login-dropdown-a .userphoto {
+		box-sizing: border-box;
+		flex: none;
+		width: 28px;
+		height: 28px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+	}
+	html.ld-nav #id-top .login-dropdown-a span.userphoto {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: #fff;
+		color: var(--ld-nav-active) !important;
+		font-size: 14px;
+	}
+	html.ld-nav #id-top .login-dropdown-a span.userphoto::before {
+		position: static;
+		margin: 0;
+		padding: 0;
+		font-size: 14px;
+		line-height: 1;
+	}
+	html.ld-nav #id-top .login-dropdown-a .atoploginusername {
+		max-width: 120px;
+		padding: 0;
+		font-size: 14px;
+		line-height: 20px;
+	}
+
+	/* Core elements placed just under a 50px header */
+	html.ld-nav #id-top .user-menu .dropdown-menu {
+		top: var(--ld-nav-height);
+	}
+	html.ld-nav .websiteformtoolbar {
+		top: var(--ld-nav-height);
+	}
+
+	/* Hide/show button */
+	html.ld-nav:not(.ld-nav-ready) #id-top {
+		padding-left: 60px;
+	}
+	html.ld-nav #id-top .ld-nav-toggle {
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 40px;
+		margin: 0 8px 0 0;
+		padding: 0;
+		border: 0;
+		border-radius: 6px;
+		background: var(--ld-nav-hover);
+		color: #fff;
+		cursor: pointer;
+	}
+	html.ld-nav #id-top .ld-nav-toggle:hover {
+		background: #436293;
+	}
+
+	/* Search */
+	html.ld-nav #id-left div.blockvmenusearch {
+		margin: 0 0 12px;
+		background: none;
+	}
+	html.ld-nav #id-left .blockvmenusearch .select2-container {
+		width: 100% !important;
+	}
+	html.ld-nav #id-left .blockvmenusearch .select2-selection--single {
+		box-sizing: border-box;
+		width: 100%;
+		height: 40px !important;
+		border: 1px solid #c3c8da !important;
+		border-radius: 6px;
+		background: #fff;
+	}
+	html.ld-nav #id-left .ld-search-open {
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 40px;
+		margin: 0 auto 12px;
+		padding: 0;
+		border: 1px solid #c3c8da;
+		border-radius: 6px;
+		background: #fff;
+		color: var(--ld-side-text);
+		font-size: 16px;
+		cursor: pointer;
+	}
+	html.ld-nav #id-left .ld-search-open:hover {
+		background: var(--ld-side-hover);
+	}
+
+	/* Section title and links */
+	html.ld-nav #id-left .ld-nav-title {
+		display: block;
+		margin: 0 0 4px;
+		padding: 0 10px;
+		color: var(--ld-side-muted);
+		font-family: Roboto, arial, tahoma, verdana, helvetica;
+		font-size: 13px;
+		line-height: 20px;
+	}
+	html.ld-nav #id-left div.blockvmenu {
+		margin: 0 0 4px;
+		padding: 0 !important;
+		border: 0 !important;
+		background: none;
+	}
+	html.ld-nav #id-left .menu_top,
+	html.ld-nav #id-left .menu_end,
+	html.ld-nav #id-left .blockvmenuend,
+	html.ld-nav #id-left .menu_contenu br {
+		display: none;
+	}
+	html.ld-nav #id-left div.menu_titre,
+	html.ld-nav #id-left div.menu_contenu {
+		box-sizing: border-box;
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		overflow: visible;
+		font-size: 0;		/* Hides the spaces core uses to indent the submenus */
+	}
+	html.ld-nav #id-left :is(.vmenu, .vsmenu, .vmenudisabled, .vsmenudisabled):not(div) {
+		display: flex;
+		align-items: center;
+		box-sizing: border-box;
+		width: 100%;
+		margin: 0 !important;
+		border-radius: 6px;
+		color: var(--ld-side-text);
+		font-family: Roboto, arial, tahoma, verdana, helvetica;
+		font-size: 14px;
+		line-height: 18px;
+		text-decoration: none;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	html.ld-nav #id-left :is(.vmenu, .vmenudisabled):not(div) {
+		gap: 12px;
+		min-height: 44px;
+		padding: 4px 10px;
+		font-weight: 500;
+	}
+	html.ld-nav #id-left :is(.vsmenu, .vsmenudisabled) {
+		min-height: 36px;
+		padding: 4px 10px 4px calc(42px + 14px * var(--ld-depth, 0));
+	}
+	html.ld-nav #id-left span:is(.vmenudisabled, .vsmenudisabled) {
+		color: #9095a8;
+	}
+	html.ld-nav #id-left span.vsmenu {
+		color: var(--ld-side-muted);
+	}
+	html.ld-nav #id-left .ld-icon {
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 20px;
+		margin: 0;
+		padding: 0;
+		color: inherit !important;
+		font-size: 17px;
+		opacity: 1;
+	}
+	html.ld-nav #id-left a:is(.vmenu, .vsmenu):hover {
+		background: var(--ld-side-hover);
+	}
+	html.ld-nav #id-left a.ld-current,
+	html.ld-nav #id-left a.ld-current:hover {
+		background: var(--ld-side-current);
+		color: #0b1a6e;
+	}
+	html.ld-nav #id-left :is(a, button):focus-visible {
+		outline: 2px solid #0b1a6e;
+		outline-offset: -2px;
+	}
+}
+
+@media screen and (min-width: 760px) {
+	/* Entries */
+	html.ld-nav #id-top ul.tmenu {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
+	html.ld-nav #id-top li.menuhider,
+	html.ld-nav #id-top li.tmenuend {
+		display: none !important;
+	}
+	html.ld-nav #id-top li.tmenu,
+	html.ld-nav #id-top li.tmenusel {
+		flex: none;
+		float: none;
+		min-width: 0 !important;
+		margin: 0;
+		border-radius: 6px;
+		color: var(--ld-nav-text);
+	}
+	html.ld-nav #id-top li.tmenu::after,
+	html.ld-nav #id-top li.tmenusel::after {
+		content: none;
+	}
+	html.ld-nav #id-top li .tmenucenter {
+		display: flex;
+		align-items: center;
+		width: auto;
+		max-width: none;
+		height: 40px;
+		padding: 0;
+		overflow: visible;
+		color: inherit;
+	}
+	html.ld-nav #id-top li .tmenuimage {
+		display: flex;
+		align-items: center;
+		height: 40px;
+		padding: 0 0 0 10px !important;
+		color: inherit;
+	}
+	html.ld-nav #id-top li div.mainmenu {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		top: 0;
+		left: 0;
+		width: 20px;
+		min-width: 0;
+		height: 20px;
+		margin: 0 !important;
+		background-position: center;
+		background-size: contain;
+	}
+	html.ld-nav #id-top li div.mainmenu span {
+		width: auto;
+		margin: 0;
+		padding: 0;
+		color: inherit !important;
+		font-size: 16px;
+	}
+	html.ld-nav #id-top li .tmenulabel {
+		display: flex;
+		align-items: center;
+		height: 40px;
+		margin: 0;
+		padding: 0 10px 0 8px;
+		color: inherit;
+		font-size: 14px;
+	}
+	html.ld-nav #id-top li .mainmenuaspan {
+		margin: 0;
+		padding: 0;
+		font-size: 14px;
+		opacity: 1;
+	}
+	html.ld-nav #id-top li:not(.ld-more):hover:not(:has(.tmenudisabled)) {
+		background: var(--ld-nav-hover);
+		color: #fff;
+	}
+	html.ld-nav #id-top li.tmenusel,
+	html.ld-nav #id-top li.tmenusel:hover:not(:has(.tmenudisabled)) {
+		background: #fff;
+		color: var(--ld-nav-active);
+	}
+	html.ld-nav #id-top li.tmenusel .mainmenuaspan {
+		font-weight: 500;
+	}
+
+	html.ld-nav #id-top li .tmenudisabled {
+		color: inherit;
+		opacity: 0.5;
+	}
+	/* The theme shows a generic icon for a module without image, even when its menu entry has an icon */
+	html.ld-nav #id-top li div.mainmenu span.fa-store::before {
+		content: "\f54e";
+	}
+
+	/* Keyboard focus. The icon link has tabindex -1, so only the label takes the focus. */
+	html.ld-nav #id-top a:focus-visible,
+	html.ld-nav #id-top button:focus-visible {
+		outline: 2px solid #fff;
+		outline-offset: 2px;
+		border-radius: 6px;
+	}
+	html.ld-nav #id-top li a.tmenulabel:focus-visible {
+		outline: none;
+	}
+	html.ld-nav #id-top li:not(.ld-more):has(a.tmenulabel:focus-visible) {
+		box-shadow: 0 0 0 2px var(--ld-nav-bg), 0 0 0 4px #fff;
+	}
+
+	/* "More" */
+	html.ld-nav #id-top li.ld-more.ld-more-used {
+		display: block;
+		position: relative;
+		flex: none;
+	}
+	html.ld-nav #id-top .ld-more-button {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 40px;
+		margin: 0;
+		padding: 0 12px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		color: var(--ld-nav-text);
+		font: inherit;
+		font-family: Roboto, arial, tahoma, verdana, helvetica;
+		font-size: 14px;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	html.ld-nav #id-top .ld-more-button:hover,
+	html.ld-nav #id-top .ld-more-button[aria-expanded="true"] {
+		background: var(--ld-nav-hover);
+		color: #fff;
+	}
+	/* The current section is inside "More" */
+	html.ld-nav #id-top .ld-more:has(li.tmenusel) .ld-more-button {
+		background: #fff;
+		color: var(--ld-nav-active);
+		font-weight: 500;
+	}
+	html.ld-nav #id-top .ld-more-list {
+		display: none;
+		position: absolute;
+		top: 48px;
+		right: 0;
+		min-width: 200px;
+		max-height: calc(100vh - 72px);
+		margin: 0;
+		padding: 6px;
+		overflow-y: auto;
+		border-radius: 6px;
+		background: var(--ld-nav-bg);
+		box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+		list-style: none;
+	}
+	html.ld-nav #id-top .ld-more-button[aria-expanded="true"] + .ld-more-list {
+		display: block;
+	}
+	html.ld-nav #id-top .ld-more-list .tmenulabel {
+		flex: 1;
+	}
+
+	/* Hide/show button, sidebar hidden */
+	html.ld-nav-mini #id-top .ld-nav-toggle .ld-chevron {
+		transform: scaleX(-1);
+		transform-origin: 12.75px 0;
+	}
+
+	/* Page: sidebar and content side by side */
+	html.ld-nav {
+		--ld-side-width: 240px;
+	}
+	html.ld-nav-mini {
+		--ld-side-width: 64px;
+	}
+	html.ld-nav #id-container:has(> .side-nav) {
+		display: flex;
+		width: 100%;
+		min-height: calc(100vh - var(--ld-nav-height));
+	}
+	html.ld-nav #id-container > .side-nav + #id-right {
+		display: block;
+		flex: 1 1 0;
+		float: none;
+		box-sizing: border-box;
+		width: auto;
+		min-width: 0;
+	}
+	html.ld-nav.ld-nav body.page-modulehelp #id-container > .side-nav + #id-right {
+		display: flex;
+	}
+	html.ld-nav #id-container > .side-nav {
+		display: block;
+		position: relative;
+		flex: none;
+		float: none;
+		z-index: 90;
+		box-sizing: border-box;
+		width: var(--ld-side-width);
+		padding: 0;
+		overflow: clip;
+		border: 0;
+		border-right: 1px solid #dfe2ec;
+		box-shadow: none;
+		background: var(--ld-side-bg);
+		transition: none;
+	}
+	html.ld-nav-animate #id-container > .side-nav {
+		transition: width 180ms ease;
+	}
+	html.ld-nav #id-left {
+		display: block;
+		position: sticky;
+		top: var(--ld-nav-height);
+		box-sizing: border-box;
+		width: 239px;
+		max-height: calc(100vh - var(--ld-nav-height));
+		padding: 16px 12px;
+		overflow: hidden auto;
+		scrollbar-width: thin;
+		background: none;
+	}
+	html.ld-nav-mini #id-left {
+		width: 63px;
+		padding: 16px 0;
+		scrollbar-width: none;
+	}
+	html.ld-nav #id-left div.vmenu {
+		float: none;
+		width: auto;
+		margin: 0;
+		padding: 0 !important;
+	}
+
+	/* Hidden sidebar: icons only */
+	html.ld-nav-mini #id-left > :not(div.vmenu),
+	html.ld-nav-mini #id-left div.vmenu > :not(.blockvmenu):not(.ld-search-open),
+	html.ld-nav-mini:not(.ld-nav-ready) #id-left .menu_contenu {
+		display: none !important;
+	}
+	html.ld-nav-mini #id-left .ld-search-open {
+		display: flex;
+	}
+	html.ld-nav-mini #id-left div.menu_titre {
+		padding: 0 10px;
+	}
+	html.ld-nav-mini #id-left :is(.vmenu, .vmenudisabled):not(div) {
+		justify-content: center;
+		gap: 0;
+		padding: 0;
+		font-size: 0;
+	}
+	/* The current page is in the panel of this icon */
+	html.ld-nav-mini #id-left .blockvmenu:has(.ld-current) a.vmenu {
+		background: var(--ld-side-current);
+		color: #0b1a6e;
+	}
+
+	/* Panel beside an icon: name of the link, then its submenu. The left padding keeps the mouse inside. */
+	html.ld-nav-mini #id-left .ld-fly {
+		display: none;
+		position: fixed;
+		z-index: 1004;
+		left: 56px;
+		padding-left: 12px;
+	}
+	html.ld-nav-mini #id-left .ld-fly.ld-fly-open {
+		display: block;
+	}
+	html.ld-nav-mini #id-left .ld-fly-panel {
+		box-sizing: border-box;
+		max-width: 300px;
+		max-height: calc(100vh - 72px);
+		overflow-y: auto;
+		scrollbar-width: thin;
+		border-radius: 6px;
+		background: #1d2233;
+		box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+		color: #fff;
+	}
+	html.ld-nav-mini #id-left .ld-fly-label {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		box-sizing: border-box;
+		padding: 4px 14px;
+		color: #fff;
+		font-family: Roboto, arial, tahoma, verdana, helvetica;
+		font-size: 14px;
+		font-weight: 500;
+		line-height: 18px;
+	}
+	html.ld-nav-mini #id-left .ld-fly-sub .ld-fly-panel {
+		width: 240px;
+		padding: 0 6px 6px;
+	}
+	html.ld-nav-mini #id-left .ld-fly-sub .ld-fly-label {
+		padding: 4px 8px;
+		margin-bottom: 4px;
+		border-bottom: 1px solid #3b4260;
+	}
+	html.ld-nav-mini #id-left .ld-fly :is(.vsmenu, .vsmenudisabled) {
+		padding-left: calc(8px + 14px * var(--ld-depth, 0));
+		color: #fff;
+	}
+	html.ld-nav-mini #id-left .ld-fly span:is(.vsmenu, .vsmenudisabled) {
+		color: #a6adc6;
+	}
+	html.ld-nav-mini #id-left .ld-fly a.vsmenu:hover {
+		background: #343c58;
+	}
+	html.ld-nav-mini #id-left .ld-fly a.ld-current {
+		background: var(--ld-side-current);
+		color: #0b1a6e;
+	}
+	html.ld-nav-mini #id-left .ld-fly a:focus-visible {
+		outline-color: #fff;
+	}
+}
+
+/* Phone */
+@media screen and (max-width: 759.98px) {
+	/* Bar: button, name of the section, user menu. The menu entries and the tools are in the drawer. */
+	html.ld-nav #id-top .tmenu,
+	html.ld-nav #id-top .login_block_other {
+		display: none;
+	}
+	html.ld-nav #id-top .ld-phone-title {
+		display: block;
+		flex: 1 1 0;
+		min-width: 0;
+		margin-left: 4px;
+		overflow: hidden;
+		color: #fff;
+		font-family: Roboto, arial, tahoma, verdana, helvetica;
+		font-size: 16px;
+		font-weight: 500;
+		line-height: 24px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	html.ld-nav #id-top .user-menu .dropdown-menu {
+		position: fixed;
+		right: 0;
+		left: auto;
+		width: 300px !important;
+		max-width: 100vw;
+		max-height: calc(100vh - var(--ld-nav-height));
+		margin: 0;
+		overflow-y: auto;
+		color: var(--ld-side-text);
+	}
+
+	html.ld-nav:not(.ld-drawer-open) #id-top .ld-nav-toggle .ld-chevron {
+		transform: scaleX(-1);
+		transform-origin: 12.75px 0;
+	}
+
+	/* Page */
+	html.ld-nav #id-container:has(> .side-nav),
+	html.ld-nav #id-container > .side-nav + #id-right {
+		display: block;
+		float: none;
+		box-sizing: border-box;
+		width: 100%;
+	}
+
+	/* Drawer */
+	html.ld-nav #id-container > .side-nav {
+		display: block;
+		visibility: hidden;
+		position: fixed;
+		z-index: 1004;
+		top: var(--ld-nav-height);
+		bottom: 0;
+		left: 0;
+		float: none;
+		box-sizing: border-box;
+		width: 300px;
+		max-width: calc(100vw - 48px);
+		padding: 0;
+		overflow: hidden auto;
+		overscroll-behavior: contain;
+		border: 0;
+		box-shadow: none;
+		background: var(--ld-side-bg);
+		transform: translateX(-100%);
+		transition: none;
+	}
+	html.ld-drawer-animate #id-container > .side-nav {
+		transition: transform 180ms ease, visibility 180ms;
+	}
+	html.ld-drawer-open #id-container > .side-nav {
+		visibility: visible;
+		transform: none;
+	}
+	html.ld-drawer-open {
+		overflow: hidden;
+	}
+	html.ld-drawer-open .ld-overlay {
+		display: block;
+		position: fixed;
+		z-index: 1003;
+		inset: var(--ld-nav-height) 0 0;
+		background: rgba(20, 24, 40, 0.5);
+	}
+	html.ld-nav #id-left {
+		display: block;
+		width: auto;
+		padding: 16px 12px 24px;
+		background: none;
+	}
+	html.ld-nav #id-left div.vmenu {
+		float: none;
+		width: auto;
+		margin: 0;
+		padding: 0 !important;
+	}
+	html.ld-nav #id-left :is(.vsmenu, .vsmenudisabled) {
+		min-height: 44px;
+	}
+
+	/* Search form of core for phones: one field for each type of object */
+	html.ld-nav #id-left #divsearchforms1 a {
+		display: flex;
+		align-items: center;
+		box-sizing: border-box;
+		height: 44px;
+		padding: 0 12px;
+		border: 1px solid #c3c8da;
+		border-radius: 6px;
+		background: #fff;
+		color: var(--ld-side-muted);
+		font-size: 15px;
+		text-decoration: none;
+	}
+	html.ld-nav #id-left .blockvmenusearchphone {
+		padding: 0 !important;
+		border: 0 !important;
+		background: none;
+	}
+	html.ld-nav #id-left #divsearchforms2 {
+		padding-top: 4px;
+	}
+	html.ld-nav #id-left form.searchform {
+		display: block;
+		padding: 4px 0 0;
+	}
+	html.ld-nav #id-left form.searchform .tagtd {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	html.ld-nav #id-left form.searchform input[type="text"] {
+		flex: 1 1 0;
+		box-sizing: border-box;
+		min-width: 0;
+		max-width: none;
+		height: 40px;
+		margin: 0;
+	}
+	html.ld-nav #id-left form.searchform button {
+		min-width: 40px;
+		height: 40px;
+		margin: 0;
+	}
+
+	/* Main menu, moved here by the script */
+	html.ld-nav .ld-main {
+		margin: 16px 0 0;
+		padding: 16px 0 0;
+		border-top: 1px solid #dfe2ec;
+	}
+	html.ld-nav .ld-main .ld-main-title {
+		display: block;
+		margin: 0 0 4px;
+		padding: 0 10px;
+		color: var(--ld-side-muted);
+		font-family: Roboto, arial, tahoma, verdana, helvetica;
+		font-size: 13px;
+		line-height: 20px;
+	}
+	html.ld-nav .ld-main ul.tmenu {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 4px;
+	}
+	html.ld-nav .ld-main li:is(.menuhider, .tmenuend) {
+		display: none !important;
+	}
+	html.ld-nav .ld-main li:is(.tmenu, .tmenusel) {
+		float: none;
+		min-width: 0;
+		margin: 0 !important;
+		border-radius: 6px;
+		color: var(--ld-side-text);
+		text-align: left;
+	}
+	html.ld-nav .ld-main li::after {
+		content: none;
+	}
+	html.ld-nav .ld-main li.tmenusel {
+		background: var(--ld-side-current);
+		color: #0b1a6e;
+	}
+	html.ld-nav .ld-main li:not(.tmenusel):hover:not(:has(.tmenudisabled)) {
+		background: var(--ld-side-hover);
+	}
+	html.ld-nav .ld-main .tmenucenter {
+		display: flex;
+		align-items: stretch;
+		width: auto;
+		max-width: none;
+		height: auto;
+		min-height: 44px;
+		padding: 0;
+		overflow: visible;
+		color: inherit;
+	}
+	html.ld-nav .ld-main .tmenuimage {
+		display: flex;
+		flex: none;
+		align-items: center;
+		padding: 0 0 0 10px !important;
+		color: inherit;
+	}
+	html.ld-nav .ld-main div.mainmenu {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		top: 0;
+		left: 0;
+		width: 20px;
+		min-width: 0;
+		height: 20px;
+		margin: 0 !important;
+		background-position: center;
+		background-size: contain;
+	}
+	html.ld-nav .ld-main div.mainmenu span {
+		width: auto;
+		margin: 0;
+		padding: 0;
+		color: inherit !important;
+		font-size: 16px;
+	}
+	html.ld-nav .ld-main div.mainmenu span.fa-store::before {
+		content: "\f54e";
+	}
+	html.ld-nav .ld-main .tmenulabel {
+		display: flex;
+		flex: 1 1 0;
+		align-items: center;
+		min-width: 0;
+		margin: 0;
+		padding: 4px 4px 4px 8px;
+		color: inherit;
+		white-space: normal;
+	}
+	html.ld-nav .ld-main .mainmenuaspan {
+		margin: 0;
+		padding: 0;
+		font-size: 14px;
+		font-weight: 500;
+		line-height: 18px;
+		opacity: 1;
+	}
+	html.ld-nav .ld-main .tmenudisabled {
+		color: inherit;
+		opacity: 0.5;
+	}
+
+	/* Print, help and other tools, moved here by the script */
+	html.ld-nav .ld-main .login_block_other {
+		display: flex;
+		gap: 4px;
+		max-width: none;
+		margin: 12px 0 0;
+		padding: 12px 0 0;
+		border-top: 1px solid #dfe2ec;
+	}
+	html.ld-nav .ld-main .login_block_other .login_block_elem {
+		float: none;
+		height: auto;
+		padding: 0 !important;
+	}
+	html.ld-nav .ld-main .login_block_other .login_block_elem > a {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		border-radius: 6px;
+	}
+	html.ld-nav .ld-main .login_block_other .login_block_elem > a:hover {
+		background: var(--ld-side-hover);
+	}
+	html.ld-nav .ld-main .login_block_other .atoplogin {
+		padding: 0;
+		color: var(--ld-side-text) !important;
+		font-size: 18px;
+		text-decoration: none !important;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html.ld-nav-animate #id-container > .side-nav,
+	html.ld-drawer-animate #id-container > .side-nav {
+		transition: none !important;
+	}
+}

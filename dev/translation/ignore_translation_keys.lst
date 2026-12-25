@@ -1143,3 +1143,11 @@ StockByWarehouse
 QuickEdit
 Variations
 VariationsHelp
+
+# htdocs/custom/listdesign/ (List Design module): same cause as the
+# MyStore block above - keys are defined in
+# htdocs/custom/listdesign/langs/*/*.lang, outside this script's LANG_DIR.
+NavHide
+NavMain
+NavMore
+NavShow

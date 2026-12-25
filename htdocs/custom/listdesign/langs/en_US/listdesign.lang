@@ -1,3 +1,7 @@
 # Translation file for List Design module
 ModuleListDesignName = List Design
-ModuleListDesignDesc = New look for the list tables. Visual change only
+ModuleListDesignDesc = New look for the list tables, the top header and the left sidebar. Visual change only
+NavMore = More
+NavHide = Hide menu
+NavShow = Show menu
+NavMain = Main menu
