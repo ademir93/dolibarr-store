@@ -19,3 +19,10 @@ MyStorePosBindDone = %s proizvod(a) povezano sa kategorijom "%s".
 # TakePOS new invoice button
 #
 MyStoreNewInvoice = Nova faktura
+MyStoreReceiptTotalToPay = ZA UPLATU
+MyStoreReceiptThanks = Hvala na kupovini!
+MyStoreReceiptTitle = Račun
+MyStoreReceiptNumber = Broj računa
+MyStoreReceiptCash = Gotovina
+MyStoreReceiptCard = Kartica
+MyStoreReceiptCheck = Ček
