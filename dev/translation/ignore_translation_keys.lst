@@ -1053,14 +1053,17 @@ MyStoreReceiptThanks
 MyStoreReceiptTitle
 MyStoreReceiptTotalToPay
 MyStoreRefund
+MyStoreRefundAllReturned
 MyStoreRefundConfirm
 MyStoreRefundDo
 MyStoreRefundDone
 MyStoreRefundDoneNoPayment
+MyStoreRefundErrorAlreadyRefunded
 MyStoreRefundErrorNoLines
 MyStoreRefundErrorSourceInvoice
 MyStoreRefundNothingSelected
 MyStoreRefundProduct
+MyStoreRefundQtyReturned
 MyStoreRefundQtySold
 MyStoreRefundQtyToReturn
 MyStoreRefundTitle
