@@ -8,6 +8,7 @@ NavMain = Main menu
 PosAllProducts = All products
 PosSearch = Search or scan products
 PosNbProducts = %s products
+PosQuantity = Quantity: %s
 PosSaleNumber = Sale %s
 PosDiscount = disc. %s
 PosEmptySale = Scan or tap a product to start the sale.

@@ -56,3 +56,44 @@ function listdesignPosSizes($db, $ids)
 
 	return $sizes;
 }
+
+/**
+ * Physical stock of products in the warehouse of the terminal, the one a sale takes the products from.
+ *
+ * @param	DoliDB		$db				Database handler
+ * @param	int[]		$ids			Product ids
+ * @param	int			$warehouseid	Warehouse of the terminal, 0 for the total of all warehouses
+ * @return	array<int,float>			Stock per product id. Services, kits and products without stock management are left out
+ */
+function listdesignPosStocks($db, $ids, $warehouseid)
+{
+	$stocks = array();
+	$ids = array_filter(array_map('intval', $ids));
+	if (empty($ids) || !isModEnabled('stock')) {
+		return $stocks;
+	}
+
+	$sql = "SELECT p.rowid, SUM(ps.reel) as reel";
+	$sql .= " FROM ".MAIN_DB_PREFIX."product as p";
+	$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."product_stock as ps ON ps.fk_product = p.rowid";
+	if ($warehouseid > 0) {
+		$sql .= " AND ps.fk_entrepot = ".((int) $warehouseid);
+	}
+	$sql .= " WHERE p.rowid IN (".$db->sanitize(implode(',', $ids)).")";
+	$sql .= " AND p.stockable_product = 1";
+	if (!getDolGlobalInt('STOCK_SUPPORTS_SERVICES')) {
+		$sql .= " AND p.fk_product_type = 0";
+	}
+	if (getDolGlobalInt('PRODUIT_SOUSPRODUITS')) {
+		$sql .= " AND NOT EXISTS (SELECT pa.rowid FROM ".MAIN_DB_PREFIX."product_association as pa WHERE pa.fk_product_pere = p.rowid)";
+	}
+	$sql .= " GROUP BY p.rowid";
+
+	$resql = $db->query($sql);
+	if ($resql) {
+		while ($obj = $db->fetch_object($resql)) {
+			$stocks[(int) $obj->rowid] = (float) price2num((float) $obj->reel, 'MS');
+		}
+	}
+	return $stocks;
+}

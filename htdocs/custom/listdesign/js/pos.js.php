@@ -59,7 +59,7 @@ top_httphead('text/javascript; charset=UTF-8');
 header('Cache-Control: '.(empty($dolibarr_main_prod) ? 'no-cache' : 'max-age=10800, public, must-revalidate'));
 
 $texts = array();
-foreach (array('PosAllProducts', 'PosSearch', 'PosClear', 'PosNbProducts', 'PosSaleNumber', 'PosDiscount', 'PosEmptySale', 'PosTypeNumber', 'PosSelectLine', 'PosItems', 'PosLess', 'PosMore', 'More', 'Previous', 'Next', 'Home', 'DeleteLine', 'Stock', 'StartAParallelSale') as $key) {
+foreach (array('PosAllProducts', 'PosSearch', 'PosClear', 'PosNbProducts', 'PosQuantity', 'PosSaleNumber', 'PosDiscount', 'PosEmptySale', 'PosTypeNumber', 'PosSelectLine', 'PosItems', 'PosLess', 'PosMore', 'More', 'Previous', 'Next', 'Home', 'DeleteLine', 'Stock', 'StartAParallelSale') as $key) {
 	$texts[$key] = $langs->transnoentitiesnoconv($key, '%s');
 }
 ?>
@@ -143,7 +143,7 @@ foreach (array('PosAllProducts', 'PosSearch', 'PosClear', 'PosNbProducts', 'PosS
 	var inSearchAnswer = false;	// Core is treating the answer of a search
 	var inClickProduct = false;
 	var inLoad = false;		// Core is starting to load a category
-	var info = {};			// Product id: {size, photo}
+	var info = {};			// Product id: {size, photo, stock}
 	var categInfo = {};		// Category id: {photo}
 	var totals = {};		// Category: number of products
 	var shown = 0;			// Tiles filled on this page
@@ -200,6 +200,7 @@ foreach (array('PosAllProducts', 'PosSearch', 'PosClear', 'PosNbProducts', 'PosS
 		}
 		tile.insertBefore(top, tile.firstChild);
 		tile.insertBefore(make('div', 'posm-name'), top.nextSibling);
+		tile.insertBefore(make('div', 'posm-quantity'), top.nextSibling);
 		tile.appendChild(make('span', 'posm-badge'));
 		tile.setAttribute('role', 'button');
 	}
@@ -238,6 +239,10 @@ foreach (array('PosAllProducts', 'PosSearch', 'PosClear', 'PosNbProducts', 'PosS
 			}
 			name.textContent = parts.name;
 			name.title = $.trim(full);
+			// Null: no stock management. Undefined: not known yet, the space keeps the height of the tile
+			var quantity = tile.querySelector('.posm-quantity');
+			quantity.hidden = isCategory || details.stock === null;
+			quantity.textContent = details.stock === undefined || details.stock === null ? '\u00a0' : text('PosQuantity', details.stock);
 			tile.classList.toggle('posm-iscat', isCategory);
 			tile.classList.toggle('posm-initials', !isCategory && !parts.size);
 			if (price) {
@@ -268,7 +273,7 @@ foreach (array('PosAllProducts', 'PosSearch', 'PosClear', 'PosNbProducts', 'PosS
 		});
 	}
 
-	// Size and photo are asked once per product
+	// Asked for all products on each load of the grid, because the stock changes with every sale
 	function loadInfo() {
 		var ids = [];
 		var categids = [];
@@ -281,7 +286,7 @@ foreach (array('PosAllProducts', 'PosSearch', 'PosClear', 'PosNbProducts', 'PosS
 				if (!categInfo[id]) {
 					categids.push(id);
 				}
-			} else if (!info[id]) {
+			} else {
 				ids.push(id);
 			}
 		});
@@ -536,6 +541,9 @@ foreach (array('PosAllProducts', 'PosSearch', 'PosClear', 'PosNbProducts', 'PosS
 					// The stock has changed: products may be gone, core emptied the search field
 					totals = {};
 					reloadCategory();
+				} else if (/[?&]action=history(&|$)/.test(options.url)) {
+					// MyStore opens the credit note like this after a refund, which changes the stock too
+					loadInfo();
 				}
 				// The scripts of the answer run just after this
 				setTimeout(selectLineAgain, 0);

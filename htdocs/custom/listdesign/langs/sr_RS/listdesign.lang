@@ -8,6 +8,7 @@ NavMain = Glavni meni
 PosAllProducts = Svi proizvodi
 PosSearch = Traži ili skeniraj proizvode
 PosNbProducts = Proizvoda: %s
+PosQuantity = Količina: %s
 PosSaleNumber = Prodaja %s
 PosDiscount = popust %s
 PosEmptySale = Skenirajte ili dodirnite proizvod da počnete prodaju.
