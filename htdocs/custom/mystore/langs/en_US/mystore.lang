@@ -33,12 +33,15 @@ MyStoreRefundTitle = Refund items from %s
 MyStoreRefundProduct = Product
 MyStoreRefundUnitPrice = Unit price
 MyStoreRefundQtySold = Sold
+MyStoreRefundQtyReturned = Already returned
 MyStoreRefundQtyToReturn = Return
 MyStoreRefundDo = Refund selected items
 MyStoreRefundNothingSelected = Select at least one quantity to return
 MyStoreRefundConfirm = Refund %s to the customer?
 MyStoreRefundDone = Refund done. Credit note %s created, stock updated, %s returned in cash.
 MyStoreRefundDoneNoPayment = Credit note %s created and stock updated, but no cash payment was recorded (no cash account configured for this terminal).
+MyStoreRefundAllReturned = All items of this invoice are already returned
+MyStoreRefundErrorAlreadyRefunded = These items are already returned. Open the invoice again from History to see what is left to refund.
 MyStoreRefundErrorNoLines = No valid lines to refund
 MyStoreRefundErrorSourceInvoice = Source invoice cannot be refunded
 

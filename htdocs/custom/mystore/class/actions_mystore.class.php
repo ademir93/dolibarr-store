@@ -475,7 +475,19 @@ class ActionsMystore
 		$lineids = GETPOST('refundlineid', 'array:int');
 		$lineqtys = GETPOST('refundqty', 'array:int');
 
-		// Build map "source line rowid" => "qty to refund", clamped to original line qty
+		// Lock the source invoice first, so that two refunds sent at the same time are done one after
+		// the other: the second one then sees the credit note of the first one.
+		$this->db->begin();
+		$resql = $this->db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."facture WHERE rowid = ".((int) $object->id)." FOR UPDATE");
+		$refunded = $resql ? $this->getRefundedQtyByLine($object) : null;
+		if ($refunded === null) {
+			$errormessage = $this->db->lasterror();
+			$this->db->rollback();
+			$this->answerJson(array('ok' => 0, 'error' => ($errormessage ? $errormessage : 'Error reading previous refunds')));
+		}
+
+		// Build map "source line rowid" => "qty to refund". Refuse more than what is left to refund, rather
+		// than reducing it: the amount would no longer be the one the cashier has just confirmed.
 		$sourcelines = array();
 		foreach ($object->lines as $line) {
 			$sourcelines[$line->id] = $line;
@@ -486,11 +498,17 @@ class ActionsMystore
 				$lineid = (int) $lineid;
 				$qty = isset($lineqtys[$i]) ? (float) $lineqtys[$i] : 0;
 				if ($lineid > 0 && $qty > 0 && array_key_exists($lineid, $sourcelines)) {
-					$torefund[$lineid] = min($qty, (float) $sourcelines[$lineid]->qty);
+					$remaining = (float) $sourcelines[$lineid]->qty - $refunded[$lineid];
+					if ((float) price2num($qty - $remaining, 'MS') > 0) {
+						$this->db->rollback();
+						$this->answerJson(array('ok' => 0, 'error' => $langs->transnoentitiesnoconv('MyStoreRefundErrorAlreadyRefunded')));
+					}
+					$torefund[$lineid] = $qty;
 				}
 			}
 		}
 		if (empty($torefund)) {
+			$this->db->rollback();
 			$this->answerJson(array('ok' => 0, 'error' => $langs->trans('MyStoreRefundErrorNoLines')));
 		}
 
@@ -498,7 +516,6 @@ class ActionsMystore
 
 		$error = 0;
 		$errormessage = '';
-		$this->db->begin();
 
 		// Create the credit note with same source properties as core takepos action=creditnote
 		$creditnote = new Facture($this->db);
@@ -702,6 +719,67 @@ class ActionsMystore
 	}
 
 	/**
+	 * Quantity already refunded for each line of an invoice, from its validated credit notes.
+	 *
+	 * Credit note lines have no link to the source line, so they are matched on the product (or the
+	 * description of a free-text line), first with the same price and discount, then whatever the price.
+	 *
+	 * @param Facture	$invoice	Source invoice, with its lines
+	 * @return array<int,float>|null	Source line id => refunded quantity, null if error
+	 */
+	private function getRefundedQtyByLine($invoice)
+	{
+		$refunded = array();
+		foreach ($invoice->lines as $line) {
+			$refunded[$line->id] = 0.0;
+		}
+
+		$sql = "SELECT fd.fk_product, fd.description, fd.qty, fd.subprice, fd.remise_percent";
+		$sql .= " FROM ".MAIN_DB_PREFIX."facturedet as fd";
+		$sql .= " INNER JOIN ".MAIN_DB_PREFIX."facture as f ON f.rowid = fd.fk_facture";
+		$sql .= " WHERE f.fk_facture_source = ".((int) $invoice->id);
+		$sql .= " AND f.type = ".((int) Facture::TYPE_CREDIT_NOTE);
+		$sql .= " AND f.fk_statut IN (".((int) Facture::STATUS_VALIDATED).", ".((int) Facture::STATUS_CLOSED).")";
+		$resql = $this->db->query($sql);
+		if (!$resql) {
+			return null;
+		}
+		$creditlines = array();
+		while ($obj = $this->db->fetch_object($resql)) {
+			$obj->qty = abs((float) $obj->qty);
+			$creditlines[] = $obj;
+		}
+		$this->db->free($resql);
+
+		foreach (array(true, false) as $sameprice) {
+			foreach ($creditlines as $credit) {
+				foreach ($invoice->lines as $line) {
+					if ($credit->qty <= 0) {
+						break;
+					}
+					if ((int) $line->fk_product != (int) $credit->fk_product) {
+						continue;
+					}
+					if (empty($line->fk_product) && trim((string) $line->desc) !== trim((string) $credit->description)) {
+						continue;
+					}
+					if ($sameprice && (price2num(abs((float) $line->subprice), 'MU') != price2num(abs((float) $credit->subprice), 'MU')
+						|| (float) $line->remise_percent != (float) $credit->remise_percent)) {
+						continue;
+					}
+					$qty = min($credit->qty, (float) $line->qty - $refunded[$line->id]);
+					if ($qty > 0) {
+						$refunded[$line->id] += $qty;
+						$credit->qty -= $qty;
+					}
+				}
+			}
+		}
+
+		return $refunded;
+	}
+
+	/**
 	 * ActionButtons hook (context 'takeposfrontend', fired from takepos/index.php).
 	 * Adds a "New invoice" button right after the payment button(s), and drops the
 	 * core "New" button that it replaces (previously only hidden by mystore.css).
@@ -842,7 +920,14 @@ function MyStoreNewInvoice() {
 
 		$langs->load('mystore@mystore');
 
-		// Build one row per refundable invoice line
+		$refunded = $this->getRefundedQtyByLine($object);
+		if ($refunded === null) {
+			dol_syslog("MyStore refund: cannot read previous refunds of invoice ".$object->id.": ".$this->db->lasterror(), LOG_ERR);
+			return 0;
+		}
+		$canrefund = false;
+
+		// Build one row per invoice line. A line already returned stays visible, but cannot be selected.
 		$rowshtml = '';
 		foreach ($object->lines as $line) {
 			if ($line->qty <= 0) {
@@ -856,16 +941,20 @@ function MyStoreNewInvoice() {
 			} elseif (!empty($line->product_ref)) {
 				$label = $line->product_ref;
 			}
+			$remaining = max(0, (float) price2num($line->qty - $refunded[$line->id], 'MS'));
+			$disabled = $remaining > 0 ? '' : ' disabled';
+			$canrefund = $canrefund || $remaining > 0;
 			$unitttc = ($line->qty != 0) ? price2num($line->total_ttc / $line->qty, 'MT') : 0;
 
 			$rowshtml .= '<tr style="border-bottom:1px solid #ddd;">';
 			$rowshtml .= '<td class="left" style="padding:6px 4px;">'.dol_escape_htmltag($label).'</td>';
 			$rowshtml .= '<td class="right" style="padding:6px 4px;">'.price($unitttc, 0, $langs, 1, -1, -1, $conf->currency).'</td>';
 			$rowshtml .= '<td class="center" style="padding:6px 4px;">'.price2num($line->qty).'</td>';
+			$rowshtml .= '<td class="center" style="padding:6px 4px;">'.price2num($refunded[$line->id], 'MS').'</td>';
 			$rowshtml .= '<td class="center nowrap" style="padding:6px 4px;">';
-			$rowshtml .= '<button type="button" class="mystore-refund-step" data-dir="-1" style="width:38px;height:38px;font-size:18px;">-</button> ';
-			$rowshtml .= '<input type="number" class="mystore-refund-qty" data-lineid="'.((int) $line->id).'" data-puttc="'.$unitttc.'" value="0" min="0" max="'.price2num($line->qty).'" step="1" style="width:52px;height:34px;text-align:center;font-size:16px;"> ';
-			$rowshtml .= '<button type="button" class="mystore-refund-step" data-dir="1" style="width:38px;height:38px;font-size:18px;">+</button>';
+			$rowshtml .= '<button type="button" class="mystore-refund-step" data-dir="-1"'.$disabled.' style="width:38px;height:38px;font-size:18px;">-</button> ';
+			$rowshtml .= '<input type="number" class="mystore-refund-qty" data-lineid="'.((int) $line->id).'" data-puttc="'.$unitttc.'" value="0" min="0" max="'.$remaining.'" step="1"'.$disabled.' style="width:52px;height:34px;text-align:center;font-size:16px;"> ';
+			$rowshtml .= '<button type="button" class="mystore-refund-step" data-dir="1"'.$disabled.' style="width:38px;height:38px;font-size:18px;">+</button>';
 			$rowshtml .= '</td>';
 			$rowshtml .= '</tr>';
 		}
@@ -885,11 +974,16 @@ function MyStoreNewInvoice() {
 		$modalhtml .= '<th class="left">'.dol_escape_htmltag($langs->trans('MyStoreRefundProduct')).'</th>';
 		$modalhtml .= '<th class="right">'.dol_escape_htmltag($langs->trans('MyStoreRefundUnitPrice')).'</th>';
 		$modalhtml .= '<th class="center">'.dol_escape_htmltag($langs->trans('MyStoreRefundQtySold')).'</th>';
+		$modalhtml .= '<th class="center">'.dol_escape_htmltag($langs->trans('MyStoreRefundQtyReturned')).'</th>';
 		$modalhtml .= '<th class="center">'.dol_escape_htmltag($langs->trans('MyStoreRefundQtyToReturn')).'</th>';
 		$modalhtml .= '</tr>';
 		$modalhtml .= $rowshtml;
 		$modalhtml .= '</table><br>';
-		$modalhtml .= '<button type="button" class="block" id="ModalRefundDo">'.dol_escape_htmltag($langs->trans('MyStoreRefundDo')).'</button>';
+		if ($canrefund) {
+			$modalhtml .= '<button type="button" class="block" id="ModalRefundDo">'.dol_escape_htmltag($langs->trans('MyStoreRefundDo')).'</button>';
+		} else {
+			$modalhtml .= '<div class="warning">'.dol_escape_htmltag($langs->trans('MyStoreRefundAllReturned')).'</div>';
+		}
 		$modalhtml .= '<button type="button" class="block" onclick="document.getElementById(\'ModalRefund\').style.display=\'none\';">'.dol_escape_htmltag($langs->trans('Cancel')).'</button>';
 		$modalhtml .= '</div></div></div>';
 
