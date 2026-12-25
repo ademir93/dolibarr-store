@@ -161,11 +161,12 @@ if ($action == 'getProducts') {
 	}
 	echo json_encode($res);
 } elseif ($action == 'info') {
-	// Size and photo of the products of a page, photo of the subcategories, number of products of the open category
+	// Size, photo and stock of the products of a page, photo of the subcategories, number of products of the open category
 	$result = array('products' => array(), 'categories' => array(), 'total' => null);
 
 	$ids = array_slice(array_filter(array_map('intval', explode(',', GETPOST('ids', 'intcomma')))), 0, 200);
 	$sizes = listdesignPosSizes($db, $ids);
+	$stocks = listdesignPosStocks($db, $ids, getDolGlobalInt('CASHDESK_ID_WAREHOUSE'.$terminal));
 	foreach ($ids as $id) {
 		$prod = new Product($db);
 		if ($prod->fetch($id) <= 0) {
@@ -175,6 +176,7 @@ if ($action == 'getProducts') {
 		$result['products'][$id] = array(
 			'size' => $sizes[$id] ?? '',
 			'photo' => ($dir && $prod->is_photo_available($dir)) ? 1 : 0,
+			'stock' => $stocks[$id] ?? null,
 		);
 	}
 
