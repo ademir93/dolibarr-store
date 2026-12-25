@@ -1048,7 +1048,10 @@ MyStorePosBindCategoryNotFound
 MyStorePosBindDone
 MyStorePosBindNotConfigured
 MyStorePosBindStoreTitle
+MyStoreReceiptNumber
 MyStoreReceiptThanks
+MyStoreReceiptTitle
+MyStoreReceiptTotalToPay
 MyStoreRefund
 MyStoreRefundConfirm
 MyStoreRefundDo
