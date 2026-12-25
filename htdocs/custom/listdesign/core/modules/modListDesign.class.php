@@ -76,9 +76,11 @@ class modListDesign extends DolibarrModules
 		// Define features supported by module
 		// Visual only. listdesign.*: list tables, inactive outside the pages listed in listdesign.js.
 		// sidebar.*: top header and left sidebar, inactive on pages without header.
+		// pos.*, pospay.*: sale screen and payment window of TakePOS, inactive on all other pages.
 		$this->module_parts = array(
-			'css' => array('/listdesign/css/listdesign.css', '/listdesign/css/sidebar.css'),
-			'js' => array('/listdesign/js/listdesign.js', '/listdesign/js/sidebar.js.php'),
+			'css' => array('/listdesign/css/listdesign.css', '/listdesign/css/sidebar.css', '/listdesign/css/pos.css'),
+			'js' => array('/listdesign/js/listdesign.js', '/listdesign/js/sidebar.js.php', '/listdesign/js/pos.js.php', '/listdesign/js/pospay.js.php'),
+			'hooks' => array('takeposinvoice', 'takepospay'),
 		);
 
 		// Data directories to create when module is enabled

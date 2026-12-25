@@ -1,7 +1,26 @@
 # Translation file for List Design module
 ModuleListDesignName = List Design
-ModuleListDesignDesc = New look for the list tables, the top header and the left sidebar. Visual change only
+ModuleListDesignDesc = New look for the list tables, the top header, the left sidebar and the POS. Visual change only
 NavMore = More
 NavHide = Hide menu
 NavShow = Show menu
 NavMain = Main menu
+PosAllProducts = All products
+PosSearch = Search or scan products
+PosNbProducts = %s products
+PosSaleNumber = Sale %s
+PosDiscount = disc. %s
+PosEmptySale = Scan or tap a product to start the sale.
+PosTypeNumber = Type a number for the selected line
+PosSelectLine = Tap a line first
+PosItems = %s items, total inc. tax
+PosLess = One less
+PosMore = One more
+PosBackToSale = Back to sale
+PosExactAmount = Exact amount
+PosRemaining = Remaining
+PosChange = Change
+PosRefund = Refund
+PosCompleteSale = Complete sale
+PosAddPartPayment = Add part payment
+PosClear = Clear

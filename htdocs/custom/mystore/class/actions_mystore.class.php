@@ -817,6 +817,7 @@ function MyStoreNewInvoice() {
 			$repaintscript = '<script>
 (function () {
 	try {
+		if (parent.listDesignPos) { return; } /* List Design loads the open category again itself */
 		if (typeof parent.PrintCategories === "function") { parent.PrintCategories(0); }
 		if (typeof parent.LoadProducts === "function") { parent.LoadProducts(0); }
 	} catch (e) { if (window.console) { console.error("mystore: catalog repaint failed", e); } }
