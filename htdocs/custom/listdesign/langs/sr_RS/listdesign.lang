@@ -1,7 +1,26 @@
 # Translation file for List Design module - Serbian (Latin)
 ModuleListDesignName = Dizajn lista
-ModuleListDesignDesc = Novi izgled tabela sa listama, zaglavlja i bočnog menija. Samo vizuelna promena
+ModuleListDesignDesc = Novi izgled tabela sa listama, zaglavlja, bočnog menija i POS-a. Samo vizuelna promena
 NavMore = Još
 NavHide = Sakrij meni
 NavShow = Prikaži meni
 NavMain = Glavni meni
+PosAllProducts = Svi proizvodi
+PosSearch = Traži ili skeniraj proizvode
+PosNbProducts = Proizvoda: %s
+PosSaleNumber = Prodaja %s
+PosDiscount = popust %s
+PosEmptySale = Skenirajte ili dodirnite proizvod da počnete prodaju.
+PosTypeNumber = Unesite broj za izabranu stavku
+PosSelectLine = Prvo dodirnite stavku
+PosItems = Stavki: %s, ukupno sa PDV-om
+PosLess = Jedan manje
+PosMore = Jedan više
+PosBackToSale = Nazad na prodaju
+PosExactAmount = Tačan iznos
+PosRemaining = Preostalo
+PosChange = Kusur
+PosRefund = Povraćaj
+PosCompleteSale = Završi prodaju
+PosAddPartPayment = Dodaj delimičnu uplatu
+PosClear = Obriši

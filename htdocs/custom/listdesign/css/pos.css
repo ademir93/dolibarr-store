@@ -1,0 +1,942 @@
+/* Copyright (C) 2026 Demir Agovic
+ *
+ * List Design: new look of the TakePOS sale screen and payment window.
+ *
+ * Sale screen: all rules need the class "posm" set on <html> by pos.js.php, and body.bodytakepos.
+ * Payment window: all rules need the class "posm-pay" set on <body> by pospay.js.php.
+ * Without these scripts the POS keeps the core look.
+ * "!important" is only used against core rules that have it, or against inline styles.
+ */
+
+@font-face { font-family: "PosmRoboto"; font-weight: 400; font-display: swap; src: url("../fonts/Roboto-Regular.ttf") format("truetype"); }
+@font-face { font-family: "PosmRoboto"; font-weight: 500; font-display: swap; src: url("../fonts/Roboto-Medium.ttf") format("truetype"); }
+@font-face { font-family: "PosmRoboto"; font-weight: 700; font-display: swap; src: url("../fonts/Roboto-Bold.ttf") format("truetype"); }
+
+html.posm,
+body.posm-pay {
+	--posm-page: #f3f5fa;
+	--posm-text: #1d2233;
+	--posm-soft: #555b72;
+	--posm-line: #dfe2ec;
+	--posm-border: #c3c8da;
+	--posm-brand: #0b1a6e;
+	--posm-header: #263c5c;
+	--posm-green: #0f7347;
+	--posm-red: #a3211a;
+	--posm-font: "PosmRoboto", Roboto, Arial, sans-serif;
+}
+
+/* ---------- Page ---------- */
+
+html.posm body.bodytakepos {
+	background: var(--posm-page);
+	color: var(--posm-text);
+	font: 400 15px/1.35 var(--posm-font);
+}
+html.posm body.bodytakepos button,
+html.posm body.bodytakepos input {
+	font-family: var(--posm-font);
+}
+html.posm body.bodytakepos > .container {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 476px;
+	grid-template-rows: 64px minmax(0, 1fr);
+	height: 100vh;
+	height: 100dvh;
+	overflow: hidden;
+}
+html.posm body.bodytakepos > .container:not(.posm-ready) { visibility: hidden; }
+html.posm body.bodytakepos .row1withhead,
+html.posm body.bodytakepos .row1,
+html.posm body.bodytakepos .row2withhead,
+html.posm body.bodytakepos .row2 { display: contents; }
+html.posm body.bodytakepos .div3,
+html.posm body.bodytakepos .posm-hidden,
+html.posm body.bodytakepos .posm-off,
+html.posm body.bodytakepos > .container.posm-ready [hidden] { display: none; }
+html.posm body.bodytakepos .posm-icon { display: inline-flex; flex: none; }
+html.posm body.bodytakepos .posm-icon svg { width: 24px; height: 24px; }
+html.posm body.bodytakepos :focus-visible {
+	outline: 3px solid #5b7cff;
+	outline-offset: 2px;
+}
+
+/* ---------- Header ---------- */
+
+html.posm body.bodytakepos .header {
+	grid-column: 1 / -1;
+	height: 64px;
+	min-height: 0;
+	background: var(--posm-header);
+	position: static;
+}
+html.posm body.bodytakepos .topnav {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	height: 64px;
+	padding: 0 20px;
+	box-sizing: border-box;
+	background: var(--posm-header);
+	color: #fff;
+	overflow: visible;
+}
+html.posm body.bodytakepos .topnav .arrows { display: none; }
+html.posm body.bodytakepos .topnav a {
+	float: none;
+	margin: 0;
+	color: #fff;
+	text-decoration: none;
+}
+html.posm body.bodytakepos .topnav a:hover:not(.nohover) { background-color: rgba(255, 255, 255, 0.12); color: #fff; }
+html.posm body.bodytakepos .topnav-left,
+html.posm body.bodytakepos .topnav-right,
+html.posm body.bodytakepos .topnav .login_block_other {
+	display: flex;
+	align-items: center;
+	float: none;
+	margin: 0;
+	min-width: 0;
+}
+html.posm body.bodytakepos .topnav-left { gap: 12px; }
+html.posm body.bodytakepos .topnav-right { gap: 8px; }
+html.posm body.bodytakepos .topnav .login_block_other { gap: 8px; }
+html.posm body.bodytakepos .topnav .login_block_other a,
+html.posm body.bodytakepos .topnav a.posm-home {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	margin: 0;
+	border-radius: 8px;
+}
+html.posm body.bodytakepos .topnav .login_block_other a.posm-hidden { display: none; }
+html.posm body.bodytakepos .topnav a.posm-home { margin-left: -8px; }
+html.posm body.bodytakepos .topnav a.posm-home .fas,
+html.posm body.bodytakepos .topnav .login_block_other a .fa { display: none; }
+html.posm body.bodytakepos .topnav .posm-home svg { width: 22px; height: 22px; }
+html.posm body.bodytakepos .posm-terminal {
+	display: grid;
+	grid-template-columns: auto auto;
+	column-gap: 16px;
+	align-items: center;
+	min-width: 0;
+}
+html.posm body.bodytakepos .topnav a.topnav-terminalhour {
+	padding: 0;
+	border-radius: 4px;
+	font-size: 16px;
+	font-weight: 700;
+	line-height: 20px;
+	white-space: nowrap;
+	cursor: pointer;
+	position: relative;
+}
+/* The whole block opens the terminal selection: 44px high target */
+html.posm body.bodytakepos .topnav a.topnav-terminalhour::after {
+	content: "";
+	position: absolute;
+	inset: -5px -8px -21px;
+	border-radius: 8px;
+}
+html.posm body.bodytakepos .topnav a.topnav-terminalhour:hover:not(.nohover) { background: none; }
+html.posm body.bodytakepos .topnav a.topnav-terminalhour:hover::after { background: rgba(255, 255, 255, 0.08); }
+html.posm body.bodytakepos .topnav-terminalhour .fa-cash-register { display: none; }
+html.posm body.bodytakepos .posm-under {
+	grid-row: 2;
+	grid-column: 1;
+	font-size: 13px;
+	line-height: 17px;
+	color: #d3dcec;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+html.posm body.bodytakepos .posm-under #infowarehouse {
+	display: inline !important; /* inline style of core */
+	padding: 0;
+	color: inherit;
+}
+html.posm body.bodytakepos .posm-under .small { font-size: inherit; }
+html.posm body.bodytakepos .posm-under br { display: none; }
+html.posm body.bodytakepos .posm-under .hideonsmartphone::after { content: " "; }
+html.posm body.bodytakepos .posm-under #infowarehouse:not(:empty) + .posm-date::before { content: ", "; }
+html.posm body.bodytakepos .topnav #multicurrency {
+	grid-row: 1 / 3;
+	grid-column: 2;
+	display: flex;
+	align-items: center;
+	height: 44px;
+	padding: 0 12px;
+	border-radius: 8px;
+	cursor: pointer;
+}
+html.posm body.bodytakepos .topnav .posm-history {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	width: auto;
+	height: 44px;
+	min-height: 0;
+	margin: 0;
+	padding: 0 12px;
+	border-radius: 8px;
+	background: none;
+	color: #fff;
+	font-size: 15px;
+}
+html.posm body.bodytakepos .topnav .posm-history:hover { background: rgba(255, 255, 255, 0.12); }
+html.posm body.bodytakepos .topnav .posm-history .fa { display: none; }
+html.posm body.bodytakepos .topnav .posm-history svg { width: 21px; height: 21px; }
+html.posm body.bodytakepos .topnav div.login_block_user {
+	height: 44px;
+	line-height: normal;
+	display: flex;
+	align-items: center;
+}
+html.posm body.bodytakepos #topmenu-login-dropdown { padding: 0; margin: 0; }
+html.posm body.bodytakepos #topmenu-login-dropdown > .login-dropdown-a {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 44px;
+	padding: 0 8px;
+	border-radius: 8px;
+	font-size: 15px;
+}
+html.posm body.bodytakepos .atoploginusername { padding: 0; font-size: 15px; color: #fff; }
+html.posm body.bodytakepos .topnav .dropdown-menu a,
+html.posm body.bodytakepos .topnav .dropdown-menu a:hover:not(.nohover) { color: var(--posm-text); }
+html.posm body.bodytakepos .posm-avatar {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	border-radius: 50%;
+	background: #fff;
+	color: var(--posm-brand);
+	font-weight: 700;
+	font-size: 14px;
+}
+
+/* ---------- Toolbar ---------- */
+
+html.posm body.bodytakepos .posm-products {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+html.posm body.bodytakepos .posm-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 16px 20px 12px;
+}
+html.posm body.bodytakepos .posm-categories {
+	display: flex;
+	gap: 8px;
+	flex: 0 1 auto;
+	max-width: 50%;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: thin;
+	/* Room for the focus ring */
+	padding: 5px;
+	margin: -5px;
+}
+html.posm body.bodytakepos .posm-categories .div4 {
+	display: flex;
+	gap: 8px;
+	float: none;
+	width: auto;
+	height: auto;
+	padding: 0;
+	font-size: 15px;
+}
+html.posm body.bodytakepos .posm-all,
+html.posm body.bodytakepos .posm-categories .wrapper,
+html.posm body.bodytakepos .posm-page {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: auto;
+	height: 48px;
+	min-width: 48px;
+	margin: 0;
+	padding: 0 16px;
+	box-sizing: border-box;
+	border: 1px solid var(--posm-border);
+	border-radius: 8px;
+	background: #fff;
+	color: var(--posm-text);
+	font-size: 15px;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+}
+html.posm body.bodytakepos .posm-categories .wrapper.posm-off,
+html.posm body.bodytakepos .posm-categories .wrapper.divempty { display: none; }
+html.posm body.bodytakepos .posm-categories .posm-active {
+	background: var(--posm-brand);
+	border-color: var(--posm-brand);
+	color: #fff;
+}
+html.posm body.bodytakepos .posm-categories .imgwrapper,
+html.posm body.bodytakepos .posm-categories .catwatermark { display: none !important; } /* shown by an inline style of core */
+html.posm body.bodytakepos .posm-categories .description {
+	position: static;
+	width: auto;
+	min-height: 0;
+	padding: 0;
+	background: none;
+	font-size: 15px;
+}
+html.posm body.bodytakepos .posm-categories .description_content { display: block; padding: 0; }
+html.posm body.bodytakepos .posm-categories .centerinmiddle { font-size: 16px !important; } /* inline style of core */
+html.posm body.bodytakepos .posm-search {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: 1 1 200px;
+	min-width: 150px;
+	height: 48px;
+	box-sizing: border-box;
+	border: 1px solid var(--posm-border);
+	border-radius: 8px;
+	background: #fff;
+}
+html.posm body.bodytakepos .posm-search:focus-within { border-color: var(--posm-brand); box-shadow: 0 0 0 1px var(--posm-brand); }
+html.posm body.bodytakepos .posm-search > .posm-icon { padding-left: 14px; color: var(--posm-soft); }
+html.posm body.bodytakepos .posm-search > .posm-icon svg { width: 22px; height: 22px; }
+html.posm body.bodytakepos .posm-search #search {
+	flex: 1;
+	width: 100%;
+	min-width: 0;
+	height: 46px;
+	margin: 0;
+	padding: 0 12px;
+	border: 0;
+	outline: 0;
+	box-shadow: none;
+	background: none;
+	color: var(--posm-text);
+	font-size: 16px;
+}
+html.posm body.bodytakepos .posm-search #search::placeholder { color: #6b7186; opacity: 1; }
+html.posm body.bodytakepos .posm-clear {
+	height: 44px;
+	min-width: 44px;
+	margin: 0 1px 0 0;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: var(--posm-brand);
+	font-size: 14px;
+	font-weight: 500;
+	cursor: pointer;
+}
+html.posm body.bodytakepos .posm-count { flex: none; padding: 0 4px; color: var(--posm-soft); white-space: nowrap; }
+html.posm body.bodytakepos .posm-page { width: 50px; padding: 0; }
+html.posm body.bodytakepos .posm-page:disabled { opacity: 0.45; cursor: default; }
+html.posm body.bodytakepos .posm-page svg { width: 20px; height: 20px; }
+
+/* ---------- Product tiles ---------- */
+
+html.posm body.bodytakepos .posm-products .div5 {
+	flex: 1;
+	min-height: 0;
+	width: auto;
+	height: auto;
+	float: none;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+	grid-auto-rows: minmax(176px, max-content);
+	align-content: start;
+	gap: 14px;
+	padding: 4px 20px 20px;
+	overflow-y: auto;
+	font-size: 15px;
+}
+html.posm body.bodytakepos .div5 .wrapper2 {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-start;
+	float: none;
+	width: auto;
+	height: auto;
+	min-height: 176px;
+	margin: 0;
+	padding: 0 0 12px;
+	border: 1px solid var(--posm-line);
+	border-radius: 12px;
+	background: #fff;
+	text-align: left;
+	overflow: hidden;
+	cursor: pointer;
+}
+html.posm body.bodytakepos .div5 .wrapper2.posm-off,
+html.posm body.bodytakepos .div5 .wrapper2.divempty,
+html.posm body.bodytakepos .div5 .wrapper2.posm-hidden,
+html.posm body.bodytakepos .div5 .wrapper2.arrow { display: none; }
+html.posm body.bodytakepos .div5 .wrapper2:active { background: #f7f8fc; }
+html.posm body.bodytakepos .div5 .wrapper2.posm-insale { border-color: var(--posm-brand); box-shadow: 0 0 0 1px var(--posm-brand); }
+html.posm body.bodytakepos .div5 .description,
+html.posm body.bodytakepos .div5 .productbutton,
+html.posm body.bodytakepos .div5 .catwatermark,
+html.posm body.bodytakepos .div5 .imgadd { display: none !important; } /* shown by an inline style of core */
+html.posm body.bodytakepos .posm-top {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 104px;
+	flex: none;
+	background: #e7ebf6;
+	color: var(--posm-brand);
+}
+html.posm body.bodytakepos .posm-size { font-size: 40px; font-weight: 700; line-height: 1; }
+html.posm body.bodytakepos .posm-size svg { width: 44px; height: 44px; }
+html.posm body.bodytakepos .posm-initials .posm-size { color: #6d79ad; }
+html.posm body.bodytakepos .posm-top .imgwrapper {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	max-height: none;
+	object-fit: cover;
+	opacity: 0;
+}
+html.posm body.bodytakepos .posm-hasphoto .posm-top .imgwrapper { opacity: 1 !important; } /* core animates the opacity */
+/* With a photo the size stays readable in a corner */
+html.posm body.bodytakepos .posm-hasphoto .posm-size {
+	position: absolute;
+	left: 8px;
+	bottom: 8px;
+	z-index: 1;
+	padding: 4px 8px;
+	border-radius: 6px;
+	background: #fff;
+	font-size: 16px;
+}
+html.posm body.bodytakepos .posm-hasphoto.posm-initials .posm-size,
+html.posm body.bodytakepos .posm-hasphoto.posm-iscat .posm-size { display: none; }
+html.posm body.bodytakepos .posm-name {
+	order: 2;
+	margin: 11px 14px 0;
+	font-size: 15px;
+	font-weight: 500;
+	line-height: 20px;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+html.posm body.bodytakepos .productprice {
+	order: 3;
+	position: static;
+	margin: 3px 14px 0;
+	padding: 0;
+	background: none;
+	color: var(--posm-text);
+	font-size: 16px;
+	font-weight: 700;
+	line-height: 22px;
+	opacity: 1;
+}
+html.posm body.bodytakepos .productprice.posm-zero { color: var(--posm-red); }
+html.posm body.bodytakepos .posm-badge {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	z-index: 1;
+	min-width: 30px;
+	height: 30px;
+	padding: 0 6px;
+	box-sizing: border-box;
+	border-radius: 15px;
+	background: var(--posm-brand);
+	color: #fff;
+	font-size: 14px;
+	font-weight: 700;
+	line-height: 30px;
+	text-align: center;
+}
+html.posm body.bodytakepos .posm-badge:empty { display: none; }
+
+/* ---------- Sale panel ---------- */
+
+html.posm body.bodytakepos .posm-panel {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	border-left: 1px solid var(--posm-line);
+	background: #fff;
+}
+html.posm body.bodytakepos .posm-saletop {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--posm-line);
+}
+html.posm body.bodytakepos #shoppingcart {
+	display: flex;
+	flex: 1;
+	gap: 8px;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: thin;
+	padding: 5px;
+	margin: -5px;
+}
+html.posm body.bodytakepos .posm-tab,
+html.posm body.bodytakepos #customerandsales > a {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	height: 48px;
+	min-width: 48px;
+	box-sizing: border-box;
+	padding: 0 15px;
+	border: 1px solid var(--posm-border);
+	border-radius: 8px;
+	background: #fff;
+	color: var(--posm-text);
+	font-size: 15px;
+	font-weight: 500;
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+}
+html.posm body.bodytakepos .posm-tab.posm-active { background: var(--posm-brand); border-color: var(--posm-brand); color: #fff; }
+html.posm body.bodytakepos .posm-tab .basketselected,
+html.posm body.bodytakepos .posm-tab .basketnotselected { font-weight: 500; opacity: 1; }
+html.posm body.bodytakepos .posm-tab svg { width: 22px; height: 22px; }
+html.posm body.bodytakepos #customerandsales > a {
+	display: block;
+	max-width: 180px;
+	min-width: 0;
+	line-height: 46px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+html.posm body.bodytakepos #customerandsales .fas { font-weight: 400; font-size: 17px; margin-right: 8px; }
+html.posm body.bodytakepos #customerandsales .fas::before { content: "\f007"; }
+html.posm body.bodytakepos .posm-saletop #moreinfo { order: 3; flex: 1 0 100%; padding: 0; color: var(--posm-soft); font-size: 13px; }
+html.posm body.bodytakepos .posm-saletop #moreinfo:empty { display: none; }
+
+html.posm body.bodytakepos #poslines {
+	flex: 1;
+	min-height: 60px;
+	width: auto;
+	height: auto;
+	float: none;
+	padding: 0;
+	overflow: auto;
+	text-align: left;
+}
+html.posm body.bodytakepos #poslines .invoice { font-size: 15px; margin: 0; overflow: visible; min-height: 0; }
+html.posm body.bodytakepos #tablelines,
+html.posm body.bodytakepos #tablelines > tbody { display: block; width: 100%; margin: 0; border: 0; background: none; }
+html.posm body.bodytakepos #tablelines tr { display: block; background: none; border: 0; }
+html.posm body.bodytakepos #tablelines tr > td { border: 0; font-family: var(--posm-font); }
+/* Core cells stay in the page, core reads and writes them. The new cell shows the line. */
+html.posm body.bodytakepos #tablelines tr.liste_titre,
+html.posm body.bodytakepos #tablelines tr.posinvoiceline > td,
+html.posm body.bodytakepos #tablelines tr.posm-empty > td { display: none; }
+html.posm body.bodytakepos #tablelines tr.liste_titre.posm-place { display: block; padding: 10px 16px; border-bottom: 1px solid var(--posm-line); }
+html.posm body.bodytakepos #tablelines tr.liste_titre.posm-place > td:not(:first-child) { display: none; }
+html.posm body.bodytakepos #tablelines tr.posinvoiceline { border-bottom: 1px solid var(--posm-line); cursor: pointer; }
+html.posm body.bodytakepos #tablelines tr.posinvoiceline > td.posm-line {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	height: auto !important; /* core: 40px !important */
+	min-height: 64px;
+	padding: 8px 16px;
+	box-sizing: border-box;
+	background: #fff !important; /* core: selected line !important */
+	line-height: 1.3;
+}
+html.posm body.bodytakepos #tablelines tr.posinvoiceline.selected > td.posm-line { background: #eaeefa !important; }
+html.posm body.bodytakepos #tablelines tr.posinvoiceline:focus-visible { outline-offset: -3px; }
+html.posm body.bodytakepos .posm-child .posm-line { padding-left: 40px; }
+html.posm body.bodytakepos .posm-linesize {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	border-radius: 8px;
+	background: #e7ebf6;
+	color: var(--posm-brand);
+	font-size: 14px;
+	font-weight: 700;
+}
+html.posm body.bodytakepos .posm-linesize.posm-initials { color: #55639f; }
+html.posm body.bodytakepos .posm-linelabel { flex: 1; min-width: 0; }
+html.posm body.bodytakepos .posm-linename {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	font-weight: 500;
+}
+html.posm body.bodytakepos .posm-linedetails { display: block; color: var(--posm-soft); font-size: 13px; font-weight: 400; }
+html.posm body.bodytakepos .order .posm-linename::after { content: " \2713"; color: var(--posm-soft); }
+html.posm body.bodytakepos .posm-stock { color: #7a4300; font-weight: 500; white-space: nowrap; }
+html.posm body.bodytakepos .posm-stock::before { content: "\00b7 "; }
+html.posm body.bodytakepos .posm-steps { display: flex; flex: none; align-items: center; }
+html.posm body.bodytakepos .posm-step { display: none; }
+html.posm body.bodytakepos .selected .posm-step {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--posm-border);
+	border-radius: 8px;
+	background: #fff;
+	color: var(--posm-text);
+	cursor: pointer;
+}
+html.posm body.bodytakepos .posm-step svg { width: 18px; height: 18px; }
+html.posm body.bodytakepos .posm-busy .posm-step { opacity: 0.6; }
+html.posm body.bodytakepos .posm-qty { min-width: 46px; text-align: center; font-size: 16px; font-weight: 700; }
+html.posm body.bodytakepos .posm-linetotal { flex: none; min-width: 78px; text-align: right; font-weight: 700; white-space: nowrap; }
+html.posm body.bodytakepos #tablelines tr.posm-empty > td.posm-emptytext {
+	display: block;
+	padding: 40px 24px;
+	color: var(--posm-soft);
+	text-align: center;
+	background: none;
+}
+/* First row after a sale: invoice, print ticket, send ticket, credit note, refund */
+html.posm body.bodytakepos #tablelines td.paddingtopimp { display: block; height: auto; padding: 14px 16px !important; border-bottom: 1px solid var(--posm-line); text-align: center; } /* core: !important */
+html.posm body.bodytakepos #tablelines td.paddingtopimp button,
+html.posm body.bodytakepos #tablelines td.paddingtopimp a.button {
+	display: inline-block;
+	min-height: 44px;
+	margin: 4px 2px;
+	padding: 0 14px;
+	border: 1px solid var(--posm-border);
+	border-radius: 8px;
+	background: #fff;
+	color: var(--posm-text);
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 42px;
+	box-shadow: none;
+	text-transform: none;
+	cursor: pointer;
+}
+
+/* ---------- Keypad ---------- */
+
+html.posm body.bodytakepos .posm-bottom { flex: none; padding: 10px 16px 16px; border-top: 1px solid var(--posm-line); }
+html.posm body.bodytakepos .posm-display { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 36px; margin-bottom: 6px; }
+html.posm body.bodytakepos .posm-hint { color: var(--posm-soft); font-size: 14px; }
+html.posm body.bodytakepos .posm-number { font-size: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+html.posm body.bodytakepos .div2 {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	grid-auto-rows: 50px;
+	gap: 6px;
+	float: none;
+	width: auto;
+	height: auto;
+	min-height: 0;
+	padding: 0;
+}
+html.posm body.bodytakepos .div2 button {
+	width: auto;
+	height: 50px;
+	min-height: 0;
+	margin: 0;
+	border-radius: 8px;
+	background: #eceff7;
+	color: var(--posm-text);
+	font-size: 20px;
+	font-weight: 500;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+html.posm body.bodytakepos .div2 button.calcbutton2,
+html.posm body.bodytakepos .div2 button.poscolorblue { background: #dde3f7; color: var(--posm-brand); font-size: 15px; }
+html.posm body.bodytakepos .div2 button.calcbutton2.clicked { background: var(--posm-brand); color: #fff; }
+html.posm body.bodytakepos .div2 button.poscolordelete { background: #fbe6e4; color: var(--posm-red); }
+html.posm body.bodytakepos .div2 .fa-trash { display: none; }
+html.posm body.bodytakepos .div2 .posm-icon { vertical-align: middle; }
+html.posm body.bodytakepos button:active { filter: brightness(0.94); }
+
+/* ---------- Buttons ---------- */
+
+html.posm body.bodytakepos .posm-actions { display: flex; gap: 8px; margin-top: 12px; }
+html.posm body.bodytakepos .posm-actions > .actionbutton,
+html.posm body.bodytakepos .posm-moreopen {
+	flex: 1 1 0;
+	min-width: 0;
+	height: 48px;
+	min-height: 0;
+	margin: 0;
+	padding: 0 12px;
+	border: 1px solid var(--posm-border);
+	border-radius: 8px;
+	background: #fff;
+	color: var(--posm-text);
+	font-size: 15px;
+	font-weight: 500;
+	cursor: pointer;
+}
+html.posm body.bodytakepos .posm-actions > .actionbutton .fa,
+html.posm body.bodytakepos .posm-actions > .actionbutton .fas { display: none; }
+html.posm body.bodytakepos .posm-more { position: relative; flex: none; }
+html.posm body.bodytakepos .posm-moreopen { width: 48px; padding: 0; }
+html.posm body.bodytakepos .posm-moreopen .posm-icon { vertical-align: middle; }
+html.posm body.bodytakepos .posm-menu {
+	position: absolute;
+	right: 0;
+	bottom: 56px;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	min-width: 240px;
+	max-height: 60vh;
+	overflow: auto;
+	padding: 6px;
+	border: 1px solid var(--posm-border);
+	border-radius: 12px;
+	background: #fff;
+	box-shadow: 0 8px 24px rgba(20, 32, 54, 0.2);
+}
+html.posm body.bodytakepos .posm-menu .actionbutton {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex: none;
+	width: 100%;
+	height: 48px;
+	min-height: 0;
+	margin: 0;
+	padding: 0 12px;
+	border-radius: 8px;
+	background: none;
+	color: var(--posm-text);
+	font-size: 15px;
+	text-align: left;
+}
+html.posm body.bodytakepos .posm-menu .actionbutton:hover { background: #eceff7; }
+html.posm body.bodytakepos button.actionbutton.posm-pay {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	width: 100%;
+	height: 72px;
+	margin: 12px 0 0;
+	padding: 0 20px;
+	border-radius: 12px;
+	background: var(--posm-green);
+	color: #fff;
+	text-align: left;
+}
+html.posm body.bodytakepos .posm-pay > .far { display: none; }
+html.posm body.bodytakepos .posm-paylabel { min-width: 0; }
+html.posm body.bodytakepos .posm-paylabel .trunc { font-size: 20px; font-weight: 700; line-height: 24px; }
+html.posm body.bodytakepos .posm-paycount { font-size: 13px; }
+html.posm body.bodytakepos .posm-paytotal { flex: none; font-size: 28px; font-weight: 700; white-space: nowrap; }
+html.posm body.bodytakepos button.actionbutton.posm-pay:disabled { background: #e3e6ee; color: #666c82; cursor: default; filter: none; }
+
+/* ---------- Dialogs of core (terminal, currency, credit note, note) ---------- */
+
+html.posm body.bodytakepos .modal { background: rgba(20, 32, 54, 0.6); }
+html.posm body.bodytakepos .modal-content { min-width: 320px; border: 0; border-radius: 12px; overflow: hidden; }
+html.posm body.bodytakepos .modal-header { padding: 12px 20px; background: var(--posm-header); }
+html.posm body.bodytakepos .modal-header h3 { margin: 6px 0; font: 700 18px/1.3 var(--posm-font); }
+html.posm body.bodytakepos .modal-body { padding: 12px 20px 20px; }
+html.posm body.bodytakepos .modal-body .block {
+	box-sizing: border-box;
+	min-height: 48px;
+	margin: 8px 0 0;
+	padding: 0 12px;
+	border: 1px solid var(--posm-border);
+	border-radius: 8px;
+	background: #fff;
+	color: var(--posm-text);
+	font-size: 16px;
+	font-weight: 500;
+}
+
+/* ---------- Frame of the payment window (Colorbox) ---------- */
+
+html.posm #cboxOverlay.posm-paybox { background: rgba(20, 32, 54, 0.6); opacity: 1 !important; } /* Colorbox writes inline styles */
+html.posm #colorbox.posm-paybox {
+	position: fixed !important;
+	top: 50% !important;
+	left: 50% !important;
+	width: min(920px, calc(100vw - 32px)) !important;
+	height: min(632px, calc(100vh - 32px)) !important;
+	transform: translate(-50%, -50%);
+	border-radius: 16px;
+	overflow: hidden;
+	background: #fff;
+}
+html.posm #colorbox.posm-paybox #cboxWrapper,
+html.posm #colorbox.posm-paybox #cboxContent,
+html.posm #colorbox.posm-paybox #cboxLoadedContent { width: 100% !important; height: 100% !important; margin: 0; overflow: hidden !important; }
+html.posm #colorbox.posm-paybox #cboxWrapper > div:nth-child(2) { width: 100%; height: 100%; }
+html.posm #colorbox.posm-paybox #cboxTopLeft,
+html.posm #colorbox.posm-paybox #cboxTopCenter,
+html.posm #colorbox.posm-paybox #cboxTopRight,
+html.posm #colorbox.posm-paybox #cboxMiddleLeft,
+html.posm #colorbox.posm-paybox #cboxMiddleRight,
+html.posm #colorbox.posm-paybox #cboxBottomLeft,
+html.posm #colorbox.posm-paybox #cboxBottomCenter,
+html.posm #colorbox.posm-paybox #cboxBottomRight,
+html.posm #colorbox.posm-paybox #cboxTitle,
+html.posm #colorbox.posm-paybox #cboxClose { display: none !important; }
+
+/* ---------- Payment window ---------- */
+
+body.posm-pay {
+	height: 100vh;
+	margin: 0;
+	background: #fff;
+	color: var(--posm-text);
+	font: 400 15px/1.35 var(--posm-font);
+	overflow: hidden;
+}
+body.posm-pay .posm-core { display: none !important; } /* core containers have inline styles */
+body.posm-pay button { font-family: var(--posm-font); cursor: pointer; }
+body.posm-pay :focus-visible { outline: 3px solid #5b7cff; outline-offset: 2px; }
+body.posm-pay .posm-window { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: 100%; }
+body.posm-pay .posm-left { display: flex; flex-direction: column; padding: 28px; overflow: auto; box-sizing: border-box; }
+body.posm-pay .posm-right { padding: 28px; background: #f6f7fb; overflow: auto; box-sizing: border-box; }
+body.posm-pay .posm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+body.posm-pay h1 { margin: 0; font: 700 24px/1.2 var(--posm-font); color: inherit; text-transform: none; }
+body.posm-pay .posm-button,
+body.posm-pay .posm-methods button,
+body.posm-pay .posm-extras button {
+	height: 56px;
+	min-width: 44px;
+	margin: 0;
+	padding: 0 12px;
+	box-sizing: border-box;
+	border: 1px solid var(--posm-border);
+	border-radius: 8px;
+	background: #fff;
+	color: var(--posm-text);
+	font-size: 16px;
+	font-weight: 500;
+}
+body.posm-pay .posm-back { height: 44px; padding: 0 16px; font-size: 15px; }
+body.posm-pay .posm-methods,
+body.posm-pay .posm-extras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+body.posm-pay .posm-extras { margin-top: 8px; }
+body.posm-pay .posm-extras:not(:has(button, a, input, select, img)) { margin: 0; }
+body.posm-pay .posm-methods button,
+body.posm-pay .posm-extras button { width: 100%; overflow: hidden; text-overflow: ellipsis; }
+body.posm-pay .posm-methods .fa,
+body.posm-pay .posm-methods br,
+body.posm-pay .posm-extras .fa,
+body.posm-pay .posm-extras button br { display: none; }
+body.posm-pay .posm-methods button.posm-active { background: var(--posm-brand); border-color: var(--posm-brand); color: #fff; }
+body.posm-pay .posm-account .takepospay { color: var(--posm-text); font-size: 15px; }
+body.posm-pay .posm-account .paymentbordline { width: 100%; box-sizing: border-box; margin: 12px 0 0; padding: 0; background: none; text-align: left; }
+body.posm-pay .posm-account select,
+body.posm-pay .posm-account .select2-selection { height: 44px; border: 1px solid var(--posm-border); border-radius: 8px; }
+body.posm-pay .posm-account .select2-selection__rendered { line-height: 42px; }
+body.posm-pay .posm-account .select2-selection__arrow { height: 42px; }
+body.posm-pay .posm-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--posm-line); }
+body.posm-pay .posm-methods + .posm-extras + .posm-account + .posm-row { margin-top: 12px; }
+body.posm-pay .posm-amount { font-size: 26px; font-weight: 700; text-align: right; }
+body.posm-pay .posm-amount .colorwhite { color: inherit; }
+body.posm-pay .posm-row.posm-paid .posm-amount { font-size: 20px; }
+body.posm-pay .posm-received .posm-amount { color: var(--posm-brand); }
+body.posm-pay .posm-result { margin: 20px 0; padding: 16px 20px 18px; border-radius: 12px; background: #fdf0dc; color: #7a4300; }
+body.posm-pay .posm-result.posm-ischange { background: #e2f3ea; color: #0b5c38; }
+body.posm-pay .posm-resultlabel { font-size: 16px; font-weight: 500; }
+body.posm-pay .posm-resultamount { font-size: 40px; font-weight: 700; line-height: 48px; overflow-wrap: anywhere; }
+body.posm-pay .posm-main {
+	flex: none;
+	width: 100%;
+	height: 72px;
+	margin-top: auto;
+	/* Stays in view when many payment methods make the left side scroll */
+	position: sticky;
+	bottom: 0;
+	border: 0;
+	border-radius: 12px;
+	background: var(--posm-green);
+	color: #fff;
+	font-size: 20px;
+	font-weight: 700;
+}
+body.posm-pay .posm-main:disabled { background: #e3e6ee; color: #666c82; cursor: default; }
+body.posm-pay .posm-exact,
+body.posm-pay .posm-clearamount { width: 100%; }
+body.posm-pay .posm-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0; }
+body.posm-pay .posm-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+body.posm-pay .posm-keys button {
+	height: 68px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	background: #eceff7;
+	color: var(--posm-text);
+	font-size: 24px;
+	font-weight: 500;
+}
+body.posm-pay .posm-right button:disabled { opacity: 0.45; cursor: default; }
+body.posm-pay button:not(:disabled):active { filter: brightness(0.94); background-color: #dde3f7; color: var(--posm-text); }
+body.posm-pay .posm-main:not(:disabled):active { background-color: var(--posm-green); color: #fff; }
+
+/* ---------- Smaller screens ---------- */
+
+@media (max-width: 1240px) and (min-width: 980px) {
+	html.posm body.bodytakepos > .container { grid-template-columns: minmax(0, 1fr) 420px; }
+	html.posm body.bodytakepos .posm-toolbar { flex-wrap: wrap; }
+	html.posm body.bodytakepos .posm-categories { max-width: 100%; }
+}
+@media (max-height: 820px) {
+	html.posm body.bodytakepos .posm-bottom { padding: 6px 16px 12px; }
+	html.posm body.bodytakepos .posm-display { height: 30px; margin-bottom: 4px; }
+	html.posm body.bodytakepos .posm-actions,
+	html.posm body.bodytakepos button.actionbutton.posm-pay { margin-top: 8px; }
+	html.posm body.bodytakepos .posm-saletop { padding: 8px 16px; }
+}
+@media (max-width: 979px) {
+	html.posm body.bodytakepos { overflow: auto !important; } /* inline style of core */
+	html.posm body.bodytakepos > .container { display: block; height: auto; overflow: visible; }
+	html.posm body.bodytakepos .posm-toolbar { flex-wrap: wrap; }
+	html.posm body.bodytakepos .posm-categories { max-width: 100%; }
+	html.posm body.bodytakepos .posm-products .div5 { max-height: 52vh; }
+	html.posm body.bodytakepos .posm-panel { border-left: 0; border-top: 1px solid var(--posm-line); }
+	html.posm body.bodytakepos #poslines { max-height: 40vh; }
+}
+@media (max-width: 700px) {
+	html.posm body.bodytakepos .topnav { padding: 0 12px; }
+	html.posm body.bodytakepos .posm-history .trunc { display: none; }
+	html.posm body.bodytakepos .posm-products .div5 { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+	body.posm-pay { overflow: auto; height: auto; }
+	body.posm-pay .posm-window { display: block; height: auto; }
+}
