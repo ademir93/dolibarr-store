@@ -1073,6 +1073,7 @@ MyStoreSetupPage
 # htdocs/custom/aichat/ (AiChat module): same cause as the MyStore block
 # above - keys are defined in htdocs/custom/aichat/langs/*/*.lang, outside
 # this script's LANG_DIR.
+AiChat
 AiChatAdjustStock
 AiChatAlreadyDecided
 AiChatBadMessage

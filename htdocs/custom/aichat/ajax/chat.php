@@ -130,7 +130,7 @@ if (!isModEnabled('aichat') || !aichatCanUse($user)) {
 	aichatAnswer(array('error' => $langs->transnoentitiesnoconv('NotEnoughPermissions')), 403);
 }
 
-// The rest does not write to the session. Closing it lets the other pages of the user load while
+// The rest does not write to the session. Close it now, so that other pages of the user can load while
 // this one waits for Hermes.
 session_write_close();
 
