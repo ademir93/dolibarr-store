@@ -1248,6 +1248,55 @@ QuickEdit
 Variations
 VariationsHelp
 
+# htdocs/custom/dolishopify/ (DoliShopify module): keys are defined in
+# htdocs/custom/dolishopify/langs/*/*.lang, outside this script's LANG_DIR.
+DoliShopifyAbout
+DoliShopifyAuthClientCredentials
+DoliShopifyAuthToken
+DoliShopifyCollectionsSynced
+DoliShopifyCollectionsSyncFailed
+DoliShopifyConnectionStatus
+DoliShopifyDescriptionLong
+DoliShopifyErrorApiVersion
+DoliShopifyErrorShopDomain
+DoliShopifyErrorsOnly
+DoliShopifyFullResync
+DoliShopifyFullSyncCheckNow
+DoliShopifyFullSyncCounts
+DoliShopifyFullSyncDone
+DoliShopifyFullSyncFailed
+DoliShopifyFullSyncNever
+DoliShopifyFullSyncRequested
+DoliShopifyFullSyncRunning
+DoliShopifyFullSyncWaiting
+DoliShopifyLinksInError
+DoliShopifyLocationAfterTest
+DoliShopifyNoLinkInError
+DoliShopifyNoLog
+DoliShopifyRetryErrors
+DoliShopifyRetryHelp
+DoliShopifyRetryMarked
+DoliShopifySecretRemove
+DoliShopifySecretStored
+DoliShopifySetup
+DoliShopifyShopifyId
+DoliShopifyShopName
+DoliShopifySyncAllProducts
+DoliShopifySyncBusy
+DoliShopifySyncCollections
+DoliShopifySyncLog
+DoliShopifyTestConnection
+DoliShopifyTestFailed
+DoliShopifyTestOk
+DoliShopifyWarehouseCreated
+DoliShopifyWarnCurrency
+DoliShopifyWarnTaxesIncluded
+DoliShopifyWarnWarehouseMissing
+
+# Keys of other custom modules (fastproduct, mystore), defined in their own langs directories.
+QuickCreateQuantityForAll
+MyStoreNewInvoice
+
 # htdocs/custom/listdesign/ (List Design module): same cause as the
 # MyStore block above - keys are defined in
 # htdocs/custom/listdesign/langs/*/*.lang, outside this script's LANG_DIR.
