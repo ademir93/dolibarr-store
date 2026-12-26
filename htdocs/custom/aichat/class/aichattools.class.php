@@ -72,6 +72,7 @@ class AiChatTools
 		$tools = array(
 			array('search_products', 'Search products by reference, name or barcode. Returns one row for each article. variants_by_price has its sizes and colours, already grouped by price, with the total stock of each group. Use get_product for the stock and the id of each size and colour.', array('search' => $text + array('description' => 'Words to look for. Empty lists all products'), 'on_sale_only' => array('type' => 'boolean'), 'limit' => array('type' => 'integer', 'description' => 'Maximum number of articles, 20 by default, 200 at most')), array()),
 			array('get_product', 'Read one product: prices, barcode, stock in each warehouse, variants with their stock, the same variants grouped by price, and nopCommerce id.', array('product_id' => $int, 'ref' => $text), array()),
+			array('list_attributes', 'List the attributes that variants can have, such as size and colour, with their values.', array(), array()),
 			array('list_warehouses', 'List the warehouses with the number of units in each.', array(), array()),
 			array('stock_report', 'Stock per product, for one warehouse or for all of them together.', array('warehouse_id' => $int, 'search' => $text, 'max_quantity' => $num + array('description' => 'Only products with at most this quantity, for example 0 for products out of stock'), 'min_quantity' => $num, 'limit' => $limit), array()),
 			array('stock_movements', 'List stock movements, latest first.', array('product_id' => $int, 'warehouse_id' => $int, 'from' => $from, 'to' => $to, 'limit' => $limit), array()),
@@ -154,28 +155,7 @@ class AiChatTools
 			if ($value === null || $value === '') {
 				continue;
 			}
-			$property = $schema['properties'][$key];
-
-			if ($property['type'] == 'integer' || $property['type'] == 'number') {
-				if (!is_numeric($value) || !is_finite((float) $value) || ($property['type'] == 'integer' && (float) $value != (int) $value)) {
-					throw new AiChatException('Argument '.$key.' has to be a '.$property['type']);
-				}
-				$value = ($property['type'] == 'integer' ? (int) $value : (float) $value);
-			} elseif ($property['type'] == 'boolean') {
-				$value = filter_var($value, FILTER_VALIDATE_BOOLEAN);
-			} else {
-				if (!is_scalar($value)) {
-					throw new AiChatException('Argument '.$key.' has to be a text');
-				}
-				$value = trim((string) $value);
-				if (dol_strlen($value) > 5000) {
-					throw new AiChatException('Argument '.$key.' is too long');
-				}
-				if (!empty($property['enum']) && !in_array($value, $property['enum'], true)) {
-					throw new AiChatException('Argument '.$key.' has to be one of: '.implode(', ', $property['enum']));
-				}
-			}
-			$clean[$key] = $value;
+			$clean[$key] = $this->checkValue((string) $key, $value, $schema['properties'][$key]);
 		}
 
 		foreach ($schema['required'] as $key) {
@@ -185,6 +165,60 @@ class AiChatTools
 		}
 
 		return $clean;
+	}
+
+	/**
+	 * Check one value against its schema.
+	 *
+	 * @param	string				$key		Name, for the error
+	 * @param	mixed				$value		Value
+	 * @param	array<string,mixed>	$property	Schema of the value
+	 * @return	mixed
+	 * @throws	AiChatException
+	 */
+	private function checkValue($key, $value, array $property)
+	{
+		if ($property['type'] == 'array') {
+			if (is_string($value)) {
+				$value = json_decode($value, true);	// Some models send a list as text
+			}
+			if (!is_array($value) || count($value) > self::MAX_ROWS || array_keys($value) !== array_keys(array_values($value))) {
+				throw new AiChatException('Argument '.$key.' has to be a list of '.self::MAX_ROWS.' items at most');
+			}
+			$list = array();
+			foreach ($value as $item) {
+				$list[] = $this->checkValue($key, $item, $property['items']);
+			}
+			return $list;
+		}
+		if ($property['type'] == 'object') {
+			if (!is_array($value)) {
+				throw new AiChatException('Argument '.$key.' has to be a list of objects');
+			}
+			return $this->checkArguments($value, $property);
+		}
+		if ($property['type'] == 'integer' || $property['type'] == 'number') {
+			if (!is_numeric($value) || !is_finite((float) $value) || ($property['type'] == 'integer' && (float) $value != (int) $value)) {
+				throw new AiChatException('Argument '.$key.' has to be a '.$property['type']);
+			}
+			return ($property['type'] == 'integer' ? (int) $value : (float) $value);
+		}
+		if ($property['type'] == 'boolean') {
+			return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+		}
+
+		if (!is_scalar($value) || trim((string) $value) === '') {
+			throw new AiChatException('Argument '.$key.' has to be a text');
+		}
+		$value = trim((string) $value);
+		if (dol_strlen($value) > 5000) {
+			throw new AiChatException('Argument '.$key.' is too long');
+		}
+		if (!empty($property['enum']) && !in_array($value, $property['enum'], true)) {
+			throw new AiChatException('Argument '.$key.' has to be one of: '.implode(', ', $property['enum']));
+		}
+
+		return $value;
 	}
 
 	/**
@@ -529,6 +563,26 @@ class AiChatTools
 		$data['variants_by_price'] = $this->variantsByPrice(array((int) $product->id));
 
 		return $data;
+	}
+
+	/**
+	 * @param	array<string,mixed>	$args	Arguments
+	 * @return	array<string,mixed>
+	 * @throws	AiChatException
+	 */
+	private function listAttributes(array $args)
+	{
+		$this->need('produit', 'lire');
+		if (!isModEnabled('variants')) {
+			throw new AiChatException('The module Product variants is not enabled');
+		}
+
+		$rows = array();
+		foreach (AiChatActions::listAttributes($this->db) as $attribute) {
+			$rows[] = array('attribute' => $attribute['label'], 'values' => array_column($attribute['values'], 'value'));
+		}
+
+		return array('rows' => $rows);
 	}
 
 	/**

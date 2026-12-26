@@ -26,6 +26,10 @@ global $conf, $user, $langs, $db;
 require_once dirname(__FILE__).'/../../../master.inc.php';
 require_once dirname(__FILE__).'/../../../product/class/product.class.php';
 require_once dirname(__FILE__).'/../../../product/stock/class/entrepot.class.php';
+require_once dirname(__FILE__).'/../../../variants/class/ProductAttribute.class.php';
+require_once dirname(__FILE__).'/../../../variants/class/ProductAttributeValue.class.php';
+require_once dirname(__FILE__).'/../../../variants/class/ProductCombination.class.php';
+require_once dirname(__FILE__).'/../../../variants/class/ProductCombination2ValuePair.class.php';
 require_once dirname(__FILE__).'/../../../../test/phpunit/CommonClassTest.class.php';
 require_once dirname(__FILE__).'/../class/aichatconversation.class.php';
 require_once dirname(__FILE__).'/../class/aichattools.class.php';
@@ -346,5 +350,133 @@ class AiChatToolsTest extends CommonClassTest
 			array('Colour' => 'Red, Blue', 'price_with_tax' => 1390.0, 'on_sale' => true, 'Size' => 'XL, 3XL, 4XL'),
 			array('Colour' => 'Red, Blue', 'price_with_tax' => 1490.0, 'on_sale' => true, 'Size' => '5XL'),
 		), $groups($answer['rows'][0]['variants_by_price']));
+	}
+
+	/**
+	 * The way the shop adds an article: the article, its variants, and the stock of each.
+	 *
+	 * @return void
+	 */
+	public function testArticleWithVariantsAndStock()
+	{
+		$tools = $this->tools();
+		$db = $this->savdb;
+		$actions = new AiChatActions($db, $this->savuser);
+		$suffix = strtoupper(substr(uniqid(), -6));
+
+		$names = array();
+		foreach (array('Veličina' => array('M', 'L', '4XL'), 'Boja' => array('Žuta', 'Crna')) as $label => $values) {
+			$attribute = new ProductAttribute($db);
+			$attribute->ref = strtoupper(dol_string_unaccent($label)).$suffix;
+			$attribute->label = $label.' '.$suffix;
+			$this->assertGreaterThan(0, $attribute->create($this->savuser), (string) $attribute->error);
+			$names[] = $attribute->label;
+			foreach ($values as $position => $name) {
+				$value = new ProductAttributeValue($db);
+				$value->fk_product_attribute = $attribute->id;
+				$value->ref = strtoupper(dol_string_unaccent($name));
+				$value->value = $name;
+				$value->position = $position + 1;
+				$this->assertGreaterThan(0, $value->create($this->savuser), (string) $value->error);
+			}
+		}
+		list($size, $colour) = $names;
+		$warehouse = new Entrepot($db);
+		$warehouse->label = 'AICHAT-'.$suffix;
+		$warehouse->statut = 1;
+		$this->assertGreaterThan(0, $warehouse->create($this->savuser), (string) $warehouse->error);
+
+		$article = array(
+			'ref' => 'AICHAT-'.$suffix,
+			'label' => 'Majica '.$suffix,
+			'price' => 1390,
+			'price_includes_tax' => true,
+			// Written without accents and in lower case, and one colour that is new
+			'variants' => array(array('attribute' => dol_string_unaccent($size), 'values' => array('4xl', 'm', 'l')), array('attribute' => $colour, 'values' => array('zuta', 'Bela'))),
+			'exceptions' => array(
+				array('values' => array('4XL'), 'price' => 1490),
+				array('values' => array('M'), 'quantity' => 5),
+				array('values' => array('L', 'Bela'), 'quantity' => 7),
+			),
+			'warehouse_id' => $warehouse->id,
+		);
+		$proposal = $tools->call('propose_create_product', $article);
+		$product = new Product($db);
+		$this->assertSame(0, $product->fetch(0, $article['ref']), 'A proposal must not create anything');
+		$result = $actions->confirm($proposal['proposal_id']);
+		$this->assertTrue($result['ok'], $result['message']);
+		$this->assertGreaterThan(0, $product->fetch(0, $article['ref']));
+
+		$read = function ($id) use ($tools, $size, $colour) {
+			$list = array();
+			foreach ($tools->call('get_product', array('product_id' => $id))['variants'] as $variant) {
+				$child = new Product($this->savdb);
+				$child->fetch($variant['product_id']);
+				$child->load_stock('nobatch');
+				$pairs = array();
+				$combination = new ProductCombination($this->savdb);
+				$combination->fetchByFkProductChild($child->id);
+				$pair = new ProductCombination2ValuePair($this->savdb);
+				foreach ($pair->fetchByFkCombination($combination->id) as $item) {
+					$value = new ProductAttributeValue($this->savdb);
+					$value->fetch($item->fk_prod_attr_val);
+					$pairs[$item->fk_prod_attr] = $value->value;
+				}
+				ksort($pairs);
+				$list[implode(' ', $pairs)] = array((float) $child->price_ttc, (float) $child->stock_reel);
+			}
+			ksort($list);
+			return $list;
+		};
+		$expected = array(
+			'4XL Bela' => array(1490.0, 0.0), '4XL Žuta' => array(1490.0, 0.0),
+			'L Bela' => array(1390.0, 7.0), 'L Žuta' => array(1390.0, 0.0),
+			'M Bela' => array(1390.0, 5.0), 'M Žuta' => array(1390.0, 5.0),
+		);
+		$this->assertEquals($expected, $read($product->id));
+
+		// A colour later: the sizes come from the article, what exists stays as it is
+		$proposal = $tools->call('propose_add_variants', array('product_id' => $product->id, 'variants' => array(array('attribute' => $colour, 'values' => array('Crna', 'Bela'))), 'exceptions' => array(array('values' => array('4XL', 'Crna'), 'price' => 1590)), 'price_includes_tax' => true, 'quantity' => 2, 'warehouse_id' => $warehouse->id));
+		$result = $actions->confirm($proposal['proposal_id']);
+		$this->assertTrue($result['ok'], $result['message']);
+		$expected += array('4XL Crna' => array(1590.0, 2.0), 'L Crna' => array(1390.0, 2.0), 'M Crna' => array(1390.0, 2.0));
+		ksort($expected);
+		$this->assertEquals($expected, $read($product->id));
+
+		// The stock of several sizes at once
+		$changes = array();
+		foreach ($tools->call('get_product', array('product_id' => $product->id))['variants'] as $variant) {
+			$changes[] = array('product_id' => $variant['product_id'], 'change' => 1);
+		}
+		$proposal = $tools->call('propose_adjust_stocks', array('warehouse_id' => $warehouse->id, 'changes' => $changes, 'reason' => 'Test'));
+		$result = $actions->confirm($proposal['proposal_id']);
+		$this->assertTrue($result['ok'], $result['message']);
+		foreach ($expected as $name => $values) {
+			$expected[$name][1]++;
+		}
+		$this->assertEquals($expected, $read($product->id));
+
+		// Mistakes are refused before the user sees a card
+		$sizes = array(array('attribute' => $size, 'values' => array('M')));
+		foreach (array(
+			array('propose_create_product', array('variants' => array(array('attribute' => 'Nema '.$suffix, 'values' => array('M'))), 'ref' => 'A1-'.$suffix) + $article),
+			array('propose_create_product', array('variants' => $sizes, 'exceptions' => array(array('values' => array('XXL'), 'price' => 5)), 'ref' => 'A2-'.$suffix) + $article),
+			array('propose_create_product', array('variants' => $sizes, 'exceptions' => array(), 'quantity' => 3, 'warehouse_id' => null, 'ref' => 'A3-'.$suffix) + $article),
+			array('propose_add_variants', array('product_id' => $product->id, 'variants' => $sizes)),
+			array('propose_add_variants', array('product_id' => $changes[0]['product_id'], 'variants' => $sizes)),
+			array('propose_adjust_stocks', array('warehouse_id' => $warehouse->id, 'changes' => array(array('product_id' => $changes[0]['product_id'], 'change' => -100)), 'reason' => 'Test')),
+		) as $number => $call) {
+			try {
+				$tools->call($call[0], $call[1]);
+				$this->fail('Call '.$number.' must be refused');
+			} catch (AiChatException $e) {
+				$this->assertNotEmpty($e->getMessage());
+			}
+		}
+
+		// Without a reference and without variants
+		$proposal = $tools->call('propose_create_product', array('label' => 'Kaiš '.$suffix, 'price' => 990, 'price_includes_tax' => true, 'quantity' => 4, 'warehouse_id' => $warehouse->id));
+		$result = $actions->confirm($proposal['proposal_id']);
+		$this->assertTrue($result['ok'], $result['message']);
 	}
 }

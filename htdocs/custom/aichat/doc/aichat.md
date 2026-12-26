@@ -47,6 +47,14 @@ The welcome text and the suggestions are in Serbian (Latin), for every user. The
 changes that, for example to `en_US`. Buttons, proposals and results follow the language of the user in
 Dolibarr. The AI answers in the language of the question.
 
+## Articles with sizes and colours
+
+`propose_create_product` takes the article, its variants, other prices or stock for some of them, and the
+warehouse, so one Confirm does it all. `propose_add_variants` adds sizes or colours to an article, and
+`propose_adjust_stocks` corrects the stock of many sizes in one warehouse. An attribute has to exist. A
+value that does not exist is created, and the card says so. Not possible when Dolibarr uses several price
+levels.
+
 ## Add a tool
 
 - Group and add up in the tool, not in the AI. It once shortened a list of hundreds of sizes and gave a

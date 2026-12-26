@@ -38,6 +38,8 @@ class AiChatActions
 {
 	/** Time a proposal can be confirmed, in seconds. */
 	const MAX_AGE = 86400;
+	/** Most variants, or stock corrections, in one change. The quick create page has the same limit. */
+	const MAX_VARIANTS = 200;
 
 	/** @var DoliDB Database handler */
 	private $db;
@@ -67,12 +69,22 @@ class AiChatActions
 		$int = array('type' => 'integer');
 		$num = array('type' => 'number');
 		$bool = array('type' => 'boolean');
+		$texts = array('type' => 'array', 'items' => $text);
+		$variants = array('type' => 'array', 'items' => array('type' => 'object', 'properties' => array('attribute' => $text + array('description' => 'Name from list_attributes'), 'values' => $texts), 'required' => array('attribute', 'values')));
+		$exceptions = array(
+			'type' => 'array',
+			'items' => array('type' => 'object', 'properties' => array('values' => $texts, 'price' => $num, 'quantity' => $num), 'required' => array('values')),
+			'description' => 'Variants with another price or quantity. For example values [4XL, 5XL] is both sizes in every colour, and [Red, 4XL] is only the red 4XL',
+		);
+		$quantity = $num + array('description' => 'Starting stock of each variant, or of the product when it has none. Needs warehouse_id');
 		$withtax = array('type' => 'boolean', 'description' => 'true when the price given includes VAT. Ask the user if it is not clear');
 
 		return array(
-			array('propose_create_product', 'Prepare a new product without sizes or colours. The user has to confirm it.', array('ref' => $text, 'label' => $text, 'price' => $num, 'price_includes_tax' => $withtax, 'vat_rate' => $num + array('description' => 'Percent. Leave out to use the default rate'), 'barcode' => $text, 'description' => $text, 'on_sale' => $bool), array('ref', 'label', 'price', 'price_includes_tax')),
+			array('propose_create_product', 'Prepare a new product, with its sizes and colours if it has them. Every combination of the values becomes a variant. Never create one product for each size. The user has to confirm it.', array('ref' => $text + array('description' => 'Leave out to let Dolibarr make one, unless the user gives it'), 'label' => $text, 'price' => $num, 'price_includes_tax' => $withtax, 'vat_rate' => $num + array('description' => 'Percent. Leave out to use the default rate'), 'barcode' => $text, 'description' => $text, 'on_sale' => $bool, 'variants' => $variants, 'exceptions' => $exceptions, 'quantity' => $quantity, 'warehouse_id' => $int), array('label', 'price', 'price_includes_tax')),
+			array('propose_add_variants', 'Prepare more sizes or colours for an existing article. An attribute that is left out gets all the values the article already has. Combinations that exist are skipped. The user has to confirm it.', array('product_id' => $int + array('description' => 'The article, not one of its sizes'), 'variants' => $variants, 'exceptions' => $exceptions, 'price_includes_tax' => $withtax, 'quantity' => $quantity, 'warehouse_id' => $int), array('product_id', 'variants')),
 			array('propose_update_product', 'Prepare a change of an existing product. Give only the values that change. The user has to confirm it.', array('product_id' => $int, 'label' => $text, 'price' => $num, 'price_includes_tax' => $withtax, 'vat_rate' => $num, 'barcode' => $text, 'description' => $text, 'on_sale' => $bool), array('product_id')),
 			array('propose_adjust_stock', 'Prepare a stock correction of a product in one warehouse. The user has to confirm it.', array('product_id' => $int, 'warehouse_id' => $int, 'change' => $num + array('description' => 'Units to add, negative to remove'), 'reason' => $text), array('product_id', 'warehouse_id', 'change', 'reason')),
+			array('propose_adjust_stocks', 'Prepare stock corrections of several products or sizes in one warehouse, all on one card. The user has to confirm it.', array('warehouse_id' => $int, 'changes' => array('type' => 'array', 'items' => array('type' => 'object', 'properties' => array('product_id' => $int, 'change' => $num + array('description' => 'Units to add, negative to remove')), 'required' => array('product_id', 'change'))), 'reason' => $text), array('warehouse_id', 'changes', 'reason')),
 			array('propose_transfer_stock', 'Prepare a stock transfer between two warehouses. A transfer from the nopCommerce source warehouse to the webshop warehouse also queues the product for the webshop. The user has to confirm it.', array('product_id' => $int, 'from_warehouse_id' => $int, 'to_warehouse_id' => $int, 'quantity' => $num), array('product_id', 'from_warehouse_id', 'to_warehouse_id', 'quantity')),
 			array('propose_create_customer', 'Prepare a new customer. The user has to confirm it.', array('name' => $text, 'email' => $text, 'phone' => $text, 'address' => $text, 'zip' => $text, 'town' => $text), array('name')),
 			array('propose_create_user', 'Prepare a new Dolibarr user, without password, permissions or administrator role: a person sets those on the user card. The user has to confirm it.', array('login' => $text, 'firstname' => $text, 'lastname' => $text, 'email' => $text), array('login', 'lastname')),
@@ -137,7 +149,7 @@ class AiChatActions
 			$prepared = $this->prepare($row->code, $params);
 			// What the user read has to be what runs. If a price or a name changed since, ask again.
 			// The stock quantities are only informative, the change itself is relative.
-			if ($row->code == 'update_product' && json_encode($prepared['summary']) !== $row->summary) {
+			if (in_array($row->code, array('update_product', 'add_variants')) && json_encode($prepared['summary']) !== $row->summary) {
 				throw new AiChatException($langs->transnoentitiesnoconv('AiChatDataChanged'));
 			}
 			$message = $this->execute($row->code, $prepared['params']);
@@ -286,6 +298,9 @@ class AiChatActions
 		switch ($code) {
 			case 'create_product':
 				$this->need('produit', 'creer');
+				if (!isset($params['ref'])) {
+					$params['ref'] = $this->newRef($params['label'], !empty($params['variants']));
+				}
 				if (preg_match('/[\s\/\\\\<>"\']/', $params['ref'])) {
 					throw new AiChatException($langs->transnoentitiesnoconv('AiChatBadRef'));
 				}
@@ -311,7 +326,24 @@ class AiChatActions
 					$add($langs->transnoentitiesnoconv('Description'), $params['description']);
 				}
 				$add($langs->transnoentitiesnoconv('AiChatOnSale'), $yesno($params['on_sale']));
+				if (!empty($params['variants'])) {
+					$this->describeVariants($this->planVariants($params, null), $add);
+				} elseif (!empty($params['exceptions'])) {
+					throw new AiChatException('exceptions needs variants');
+				}
+				$this->describeStock($params, $add);
 				$title = 'AiChatCreateProduct';
+				break;
+
+			case 'add_variants':
+				$this->need('produit', 'creer');
+				$product = self::findProduct($this->db, $params);
+				$plan = $this->planVariants($params, $product);
+				$add($langs->transnoentitiesnoconv('Product'), $product->ref.' - '.$product->label);
+				$add($langs->transnoentitiesnoconv($product->price_base_type == 'TTC' ? 'AiChatPriceWithTax' : 'AiChatPriceWithoutTax'), $this->money($plan['price']));
+				$this->describeVariants($plan, $add);
+				$this->describeStock($params, $add);
+				$title = 'AiChatAddVariants';
 				break;
 
 			case 'update_product':
@@ -369,6 +401,28 @@ class AiChatActions
 				$add($langs->transnoentitiesnoconv('Warehouse'), $warehouse->ref);
 				$add($langs->transnoentitiesnoconv('AiChatChange'), ($params['change'] > 0 ? '+' : '').$params['change']);
 				$add($langs->transnoentitiesnoconv('Stock'), $stock + $params['change'], $stock);
+				$add($langs->transnoentitiesnoconv('AiChatReason'), $params['reason']);
+				$title = 'AiChatAdjustStock';
+				break;
+
+			case 'adjust_stocks':
+				$this->need('stock', 'mouvement', 'creer');
+				$warehouse = $this->warehouse($params['warehouse_id']);
+				if (!$params['changes'] || count($params['changes']) > self::MAX_VARIANTS) {
+					throw new AiChatException('Give between 1 and '.self::MAX_VARIANTS.' changes');
+				}
+				$add($langs->transnoentitiesnoconv('Warehouse'), $warehouse->ref);
+				$seen = array();
+				foreach ($params['changes'] as $change) {
+					$product = $this->stockProduct($change['product_id']);
+					if ($change['change'] == 0 || isset($seen[$product->id])) {
+						throw new AiChatException('Give each product once, with a change that is not 0');
+					}
+					$seen[$product->id] = true;
+					$stock = $this->stockIn($product, $warehouse->id);
+					$this->checkEnough($stock, $change['change'], $warehouse);
+					$add($product->ref.' - '.$product->label, ($stock + $change['change']).' ('.($change['change'] > 0 ? '+' : '').$change['change'].')', $stock);
+				}
 				$add($langs->transnoentitiesnoconv('AiChatReason'), $params['reason']);
 				$title = 'AiChatAdjustStock';
 				break;
@@ -473,10 +527,34 @@ class AiChatActions
 				if (isset($params['barcode'])) {
 					$product->barcode = $params['barcode'];
 					$product->barcode_type = getDolGlobalInt('PRODUIT_DEFAULT_BARCODE_TYPE');
+				} elseif (isModEnabled('barcode') && getDolGlobalString('BARCODE_PRODUCT_ADDON_NUM') && getDolGlobalInt('PRODUIT_DEFAULT_BARCODE_TYPE') > 0) {
+					// The numbering module may refuse a product without barcode: let it make one
+					$product->barcode = '-1';
+					$product->barcode_type = getDolGlobalInt('PRODUIT_DEFAULT_BARCODE_TYPE');
+				}
+				if (!empty($product->barcode_type)) {
+					$this->check($product->fetchBarCode(), $product);
+				}
+				if (isset($params['warehouse_id'])) {
+					$product->fk_default_warehouse = $params['warehouse_id'];
 				}
 				$this->check($product->create($this->user), $product);
 
+				if (!empty($params['variants'])) {
+					$number = $this->createVariants($params, $product->id);
+					return $langs->transnoentitiesnoconv('AiChatProductCreatedVariants', $product->ref, (string) $number);
+				}
+				if (!empty($params['quantity'])) {
+					$this->addStock($product->id, $params['warehouse_id'], $params['quantity']);
+				}
+
 				return $langs->transnoentitiesnoconv('AiChatProductCreated', $product->ref, (string) $product->id);
+
+			case 'add_variants':
+				$product = self::findProduct($this->db, $params);
+				$number = $this->createVariants($params, $product->id);
+
+				return $langs->transnoentitiesnoconv('AiChatVariantsCreated', $product->ref, (string) $number);
 
 			case 'update_product':
 				$product = self::findProduct($this->db, $params);
@@ -530,6 +608,15 @@ class AiChatActions
 				$this->check($result, $product);
 
 				return $langs->transnoentitiesnoconv('AiChatStockAdjusted', $product->ref, (string) $this->stockIn($product, $params['warehouse_id']));
+
+			case 'adjust_stocks':
+				$code = 'AICHAT-'.dol_print_date(dol_now(), '%Y%m%d%H%M%S');
+				foreach ($params['changes'] as $change) {
+					$product = $this->stockProduct($change['product_id']);
+					$this->check($product->correct_stock($this->user, $params['warehouse_id'], abs($change['change']), $change['change'] > 0 ? 0 : 1, $params['reason'], 0, $code), $product);
+				}
+
+				return $langs->transnoentitiesnoconv('AiChatStocksAdjusted', (string) count($params['changes']));
 
 			case 'transfer_stock':
 				$product = $this->stockProduct($params['product_id']);
@@ -781,5 +868,455 @@ class AiChatActions
 			&& getDolGlobalInt('NOPCOMMERCE_SOURCE_WAREHOUSE_ID') > 0
 			&& $params['from_warehouse_id'] == getDolGlobalInt('NOPCOMMERCE_SOURCE_WAREHOUSE_ID')
 			&& $params['to_warehouse_id'] == getDolGlobalInt('NOPCOMMERCE_WEBSHOP_WAREHOUSE_ID');
+	}
+
+	/**
+	 * Make a reference the way the quick create page does: from the numbering module, or from the name.
+	 *
+	 * @param	string	$label			Name of the product
+	 * @param	bool	$withvariants	Keep room for the sizes and colours that are added to it
+	 * @return	string
+	 * @throws	AiChatException
+	 */
+	private function newRef($label, $withvariants)
+	{
+		dol_include_once('/fastproduct/lib/fastproduct.lib.php');
+
+		$product = new Product($this->db);
+		$product->type = Product::TYPE_PRODUCT;
+		$product->label = self::unaccent($label);
+		$ref = function_exists('fastproductBuildRef') ? fastproductBuildRef($this->db, $product, $withvariants ? 100 : 128) : '';
+		if ($ref === '') {
+			throw new AiChatException('Give ref, Dolibarr could not make one');
+		}
+
+		return $ref;
+	}
+
+	/**
+	 * Attributes with their values, in the order of Dolibarr.
+	 *
+	 * @param	DoliDB	$db		Database handler
+	 * @return	array<int,array{ref:string,label:string,values:array<int,array{ref:string,value:string}>}>	By row id
+	 */
+	public static function listAttributes($db)
+	{
+		$list = array();
+		$sql = "SELECT a.rowid, a.ref, a.label, v.rowid as valueid, v.ref as valueref, v.value";
+		$sql .= " FROM ".$db->prefix()."product_attribute as a";
+		$sql .= " LEFT JOIN ".$db->prefix()."product_attribute_value as v ON v.fk_product_attribute = a.rowid";
+		$sql .= " WHERE a.entity IN (".getEntity('product').") ORDER BY a.position, a.rowid, v.position, v.rowid";
+		$resql = $db->query($sql);
+		while ($resql && ($obj = $db->fetch_object($resql))) {
+			if (!isset($list[(int) $obj->rowid])) {
+				$list[(int) $obj->rowid] = array('ref' => (string) $obj->ref, 'label' => (string) $obj->label, 'values' => array());
+			}
+			if ($obj->valueid) {
+				$list[(int) $obj->rowid]['values'][(int) $obj->valueid] = array('ref' => (string) $obj->valueref, 'value' => (string) $obj->value);
+			}
+		}
+
+		return $list;
+	}
+
+	/**
+	 * Compare names without case and accents, users often write Velicina for Veličina.
+	 *
+	 * @param	string	$name	Name
+	 * @return	string
+	 */
+	private static function normalize($name)
+	{
+		return dol_strtolower(self::unaccent(trim($name)));
+	}
+
+	/**
+	 * dol_string_unaccent() leaves some Serbian letters as they are.
+	 *
+	 * @param	string	$name	Name
+	 * @return	string
+	 */
+	private static function unaccent($name)
+	{
+		return dol_string_unaccent(strtr($name, array('č' => 'c', 'ć' => 'c', 'š' => 's', 'ž' => 'z', 'đ' => 'd', 'Č' => 'C', 'Ć' => 'C', 'Š' => 'S', 'Ž' => 'Z', 'Đ' => 'D')));
+	}
+
+	/**
+	 * Work out which variants to create, with the price and the stock of each.
+	 *
+	 * @param	array<string,mixed>	$params		Values of the change
+	 * @param	Product|null		$product	Existing article, null when it is created too
+	 * @return	array{price:float,skipped:int,attributes:array<int,array{label:string,values:array<string,int>}>,variants:array<int,array{values:array<int,string>,price:float,quantity:float}>,exceptions:array<int,array{values:string,number:int,price:float|null,quantity:float|null}>}
+	 * @throws	AiChatException
+	 */
+	private function planVariants(array $params, $product)
+	{
+		if (!isModEnabled('variants')) {
+			throw new AiChatException('The module Product variants is not enabled');
+		}
+		if (getDolGlobalString('PRODUIT_MULTIPRICES') || getDolGlobalString('PRODUIT_CUSTOMER_PRICES_AND_MULTIPRICES')) {
+			throw new AiChatException('This Dolibarr uses several price levels. Create the variants on the product card');
+		}
+
+		$known = self::listAttributes($this->db);
+
+		// Values asked for: attribute id => array(value => id, 0 for a value that is not in Dolibarr yet)
+		$asked = array();
+		foreach ($params['variants'] as $variant) {
+			$attributeid = 0;
+			foreach ($known as $id => $attribute) {
+				if (in_array(self::normalize($variant['attribute']), array(self::normalize($attribute['label']), self::normalize($attribute['ref'])), true)) {
+					$attributeid = $id;
+					break;
+				}
+			}
+			if (!$attributeid) {
+				throw new AiChatException('There is no attribute '.$variant['attribute'].'. Dolibarr has: '.implode(', ', array_column($known, 'label')));
+			}
+			if (isset($asked[$attributeid]) || empty($variant['values'])) {
+				throw new AiChatException('Give each attribute once, with its values');
+			}
+			foreach ($variant['values'] as $name) {
+				$valueid = 0;
+				// The same name with its accents wins over one that only looks like it
+				foreach (array(false, true) as $loose) {
+					foreach ($known[$attributeid]['values'] as $id => $value) {
+						$same = $loose ? in_array(self::normalize($name), array(self::normalize($value['value']), self::normalize($value['ref'])), true) : dol_strtolower($name) === dol_strtolower($value['value']);
+						if (!$valueid && $same) {
+							$valueid = $id;
+							$name = $value['value'];
+						}
+					}
+				}
+				if (!$valueid && (dol_strlen($name) > 50 || preg_match('/[<>"\\\\\/,]/', $name))) {
+					throw new AiChatException('This is not a good name for a size or colour: '.$name);
+				}
+				$asked[$attributeid][$name] = $valueid;
+			}
+		}
+
+		// What the article already has
+		$existing = array();
+		$price = isset($params['price']) ? (float) $params['price'] : 0.0;
+		if ($product) {
+			$price = (float) ($product->price_base_type == 'TTC' ? $product->price_ttc : $product->price);
+
+			$sql = "SELECT pc.rowid, pc.fk_product_parent, c2v.fk_prod_attr, c2v.fk_prod_attr_val FROM ".$this->db->prefix()."product_attribute_combination as pc";
+			$sql .= " INNER JOIN ".$this->db->prefix()."product_attribute_combination2val as c2v ON c2v.fk_prod_combination = pc.rowid";
+			$sql .= " WHERE pc.fk_product_parent = ".((int) $product->id)." OR pc.fk_product_child = ".((int) $product->id);
+			$resql = $this->db->query($sql);
+			while ($resql && ($obj = $this->db->fetch_object($resql))) {
+				if ($obj->fk_product_parent != $product->id) {
+					throw new AiChatException('This is one size or colour. Give the product_id of its article, '.((int) $obj->fk_product_parent));
+				}
+				$existing[(int) $obj->rowid][(int) $obj->fk_prod_attr] = (int) $obj->fk_prod_attr_val;
+			}
+
+			if ($existing) {
+				$used = array();
+				foreach ($existing as $values) {
+					foreach ($values as $attributeid => $valueid) {
+						$used[$attributeid][$valueid] = $valueid;
+					}
+				}
+				foreach (array_keys($asked) as $attributeid) {
+					if (!isset($used[$attributeid])) {
+						throw new AiChatException('The variants of this article do not have the attribute '.$known[$attributeid]['label'].'. It cannot be added to them');
+					}
+				}
+				foreach ($used as $attributeid => $valueids) {
+					if (!isset($asked[$attributeid])) {
+						foreach (isset($known[$attributeid]) ? $known[$attributeid]['values'] : array() as $valueid => $value) {
+							if (isset($valueids[$valueid])) {
+								$asked[$attributeid][$value['value']] = $valueid;
+							}
+						}
+					}
+				}
+			} else {
+				$product->load_stock('nobatch');
+				if ($product->stock_reel != 0) {
+					throw new AiChatException('This product has stock of its own. Bring it to 0 first, because the stock of an article with variants is on the variants');
+				}
+			}
+		}
+
+		$number = array_product(array_map('count', $asked));
+		if ($number > self::MAX_VARIANTS) {
+			throw new AiChatException('This makes '.$number.' variants, '.self::MAX_VARIANTS.' is the maximum for one change');
+		}
+
+		// The order of Dolibarr for the attributes and their values, new values last
+		$attributes = array();
+		foreach ($known as $attributeid => $attribute) {
+			if (isset($asked[$attributeid])) {
+				$position = array_flip(array_keys($attribute['values']));
+				uasort($asked[$attributeid], static function ($a, $b) use ($position) {
+					return ($a ? $position[$a] : PHP_INT_MAX) <=> ($b ? $position[$b] : PHP_INT_MAX);
+				});
+				$attributes[$attributeid] = array('label' => $attribute['label'], 'values' => $asked[$attributeid]);
+			}
+		}
+
+		$combinations = array(array());
+		foreach ($attributes as $attributeid => $attribute) {
+			$next = array();
+			foreach ($combinations as $combination) {
+				foreach (array_keys($attribute['values']) as $name) {
+					$next[] = $combination + array($attributeid => (string) $name);
+				}
+			}
+			$combinations = $next;
+		}
+
+		$variants = array();
+		$skipped = 0;
+		foreach ($combinations as $combination) {
+			$ids = array();
+			foreach ($combination as $attributeid => $name) {
+				$ids[$attributeid] = $attributes[$attributeid]['values'][$name];
+			}
+			// == because the order of the attributes does not matter
+			if (count(array_filter($existing, static function ($values) use ($ids) {
+				return $values == $ids;
+			}))) {
+				$skipped++;
+				continue;
+			}
+			$variants[] = array('values' => $combination, 'price' => $price, 'quantity' => isset($params['quantity']) ? (float) $params['quantity'] : 0.0);
+		}
+		if (!$variants) {
+			throw new AiChatException('The article already has all these variants');
+		}
+
+		$exceptions = $this->applyExceptions($params, $product, $attributes, $variants);
+
+		return array('price' => $price, 'skipped' => $skipped, 'attributes' => $attributes, 'variants' => $variants, 'exceptions' => $exceptions);
+	}
+
+	/**
+	 * Set the price and the stock of the variants that differ from the others.
+	 *
+	 * @param	array<string,mixed>	$params			Values of the change
+	 * @param	Product|null		$product		Existing article, null when it is created too
+	 * @param	array<int,array{label:string,values:array<string,int>}>	$attributes	Attributes of the plan
+	 * @param	array<int,array{values:array<int,string>,price:float,quantity:float}>	$variants	Variants of the plan, changed here
+	 * @return	array<int,array{values:string,number:int,price:float|null,quantity:float|null}>
+	 * @throws	AiChatException
+	 */
+	private function applyExceptions(array $params, $product, array $attributes, array &$variants)
+	{
+		$list = array();
+		$done = array();
+		foreach (isset($params['exceptions']) ? $params['exceptions'] : array() as $exception) {
+			if (!isset($exception['price']) && !isset($exception['quantity'])) {
+				throw new AiChatException('An exception needs a price or a quantity');
+			}
+			$wanted = array();
+			foreach ($exception['values'] as $asked) {
+				$found = false;
+				foreach ($attributes as $attributeid => $attribute) {
+					foreach (array_keys($attribute['values']) as $name) {
+						if (!$found && self::normalize($asked) === self::normalize((string) $name)) {
+							$wanted[$attributeid][] = (string) $name;
+							$found = true;
+						}
+					}
+				}
+				if (!$found) {
+					throw new AiChatException('The exception names '.$asked.', which is not one of the values of this change');
+				}
+			}
+
+			$price = null;
+			if (isset($exception['price'])) {
+				$this->checkPrice($exception);
+				$price = (float) $exception['price'];
+				if ($product) {
+					if (!isset($params['price_includes_tax'])) {
+						throw new AiChatException('Give price_includes_tax with a price');
+					}
+					// The article keeps its prices with or without tax, and its variants do the same
+					$rate = 1 + $product->tva_tx / 100;
+					if ($params['price_includes_tax'] && $product->price_base_type != 'TTC') {
+						$price = (float) price2num($price / $rate, 'MU');
+					} elseif (!$params['price_includes_tax'] && $product->price_base_type == 'TTC') {
+						$price = (float) price2num($price * $rate, 'MU');
+					}
+				}
+			}
+			$quantity = isset($exception['quantity']) ? (float) $exception['quantity'] : null;
+
+			$number = 0;
+			foreach ($variants as $key => $variant) {
+				foreach ($wanted as $attributeid => $names) {
+					if (!in_array($variant['values'][$attributeid], $names, true)) {
+						continue 2;
+					}
+				}
+				foreach (array('price' => $price, 'quantity' => $quantity) as $what => $value) {
+					if ($value === null) {
+						continue;
+					}
+					if (isset($done[$what][$key])) {
+						throw new AiChatException('Two exceptions give a '.$what.' for '.implode(' ', $variant['values']));
+					}
+					$done[$what][$key] = true;
+					$variants[$key][$what] = $value;
+				}
+				$number++;
+			}
+			if (!$number) {
+				throw new AiChatException('No new variant is '.implode(' ', $exception['values']));
+			}
+			$list[] = array('values' => implode(' / ', array_map(static function ($names) {
+				return implode(', ', $names);
+			}, $wanted)), 'number' => $number, 'price' => $price, 'quantity' => $quantity);
+		}
+
+		return $list;
+	}
+
+	/**
+	 * Show the variants on the card.
+	 *
+	 * @param	array<string,mixed>	$plan	Answer of planVariants()
+	 * @param	callable			$add	Adds a line to the card
+	 * @return	void
+	 */
+	private function describeVariants(array $plan, $add)
+	{
+		global $langs;
+
+		foreach ($plan['attributes'] as $attribute) {
+			$add($attribute['label'], implode(', ', array_keys($attribute['values'])));
+			$new = array_keys($attribute['values'], 0, true);
+			if ($new) {
+				$add($langs->transnoentitiesnoconv('AiChatNewValues', $attribute['label']), implode(', ', $new));
+			}
+		}
+		$number = (string) count($plan['variants']);
+		if ($plan['skipped']) {
+			$number .= ' ('.$langs->transnoentitiesnoconv('AiChatVariantsSkipped', (string) $plan['skipped']).')';
+		}
+		$add($langs->transnoentitiesnoconv('AiChatVariantsNumber'), $number);
+		foreach ($plan['exceptions'] as $exception) {
+			$parts = array();
+			if ($exception['price'] !== null) {
+				$parts[] = $this->money($exception['price']);
+			}
+			if ($exception['quantity'] !== null) {
+				$parts[] = $langs->transnoentitiesnoconv('AiChatStartStock').' '.($exception['number'] > 1 ? $exception['number'].' × ' : '').$exception['quantity'];
+			}
+			$add($exception['values'], implode(', ', $parts));
+		}
+		$total = array_sum(array_column($plan['variants'], 'quantity'));
+		if ($total > 0) {
+			$add($langs->transnoentitiesnoconv('AiChatStartStockTotal'), $total);
+		}
+	}
+
+	/**
+	 * Check the starting stock and show it on the card.
+	 *
+	 * @param	array<string,mixed>	$params	Values of the change
+	 * @param	callable			$add	Adds a line to the card
+	 * @return	void
+	 * @throws	AiChatException
+	 */
+	private function describeStock(array $params, $add)
+	{
+		global $langs;
+
+		$quantities = isset($params['quantity']) ? array($params['quantity']) : array();
+		foreach (isset($params['exceptions']) ? $params['exceptions'] : array() as $exception) {
+			if (isset($exception['quantity'])) {
+				$quantities[] = $exception['quantity'];
+			}
+		}
+		if (!$quantities) {
+			return;
+		}
+		if (min($quantities) < 0) {
+			throw new AiChatException('The quantity cannot be negative');
+		}
+		if (max($quantities) == 0) {
+			return;
+		}
+		$this->need('stock', 'mouvement', 'creer');
+		if (!isset($params['warehouse_id'])) {
+			throw new AiChatException('Give warehouse_id with a quantity. Ask the user which warehouse');
+		}
+		$warehouse = $this->warehouse($params['warehouse_id']);
+		$add($langs->transnoentitiesnoconv('Warehouse'), $warehouse->ref);
+		if (!empty($params['quantity'])) {
+			$add($langs->transnoentitiesnoconv(empty($params['variants']) ? 'AiChatStartStock' : 'AiChatStartStockEach'), $params['quantity']);
+		}
+	}
+
+	/**
+	 * Create the variants, with their price and stock.
+	 *
+	 * @param	array<string,mixed>	$params		Values of the change
+	 * @param	int					$productid	Article
+	 * @return	int								Number of variants created
+	 * @throws	AiChatException
+	 */
+	private function createVariants(array $params, $productid)
+	{
+		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttribute.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttributeValue.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination2ValuePair.class.php';
+
+		// Read the article back: the variants are copies of it
+		$article = self::findProduct($this->db, array('product_id' => $productid));
+		$this->check($article->fetchBarCode(), $article);
+
+		$plan = $this->planVariants($params, $article);
+		foreach ($plan['attributes'] as $attributeid => $attribute) {
+			foreach ($attribute['values'] as $name => $valueid) {
+				if (!$valueid) {
+					$value = new ProductAttributeValue($this->db);
+					$value->fk_product_attribute = $attributeid;
+					$value->ref = self::unaccent((string) $name);
+					$value->value = (string) $name;
+					$this->check($value->create($this->user), $value);
+					$plan['attributes'][$attributeid]['values'][$name] = $value->id;
+				}
+			}
+		}
+
+		foreach ($plan['variants'] as $variant) {
+			$ids = array();
+			foreach ($variant['values'] as $attributeid => $name) {
+				$ids[$attributeid] = $plan['attributes'][$attributeid]['values'][$name];
+			}
+			// The price is saved as a difference with the article, so it follows when that price changes
+			$difference = (float) price2num($variant['price'] - $plan['price'], 'MU');
+			$combination = new ProductCombination($this->db);
+			$childid = $combination->createProductCombination($this->user, $article, $ids, array(), false, $difference, 0.0, false, '', true);
+			$this->check($childid, $combination);
+			if ($variant['quantity'] > 0) {
+				$this->addStock($childid, $params['warehouse_id'], $variant['quantity']);
+			}
+		}
+
+		return count($plan['variants']);
+	}
+
+	/**
+	 * @param	int		$productid		Product
+	 * @param	int		$warehouseid	Warehouse
+	 * @param	float	$quantity		Units to add
+	 * @return	void
+	 * @throws	AiChatException
+	 */
+	private function addStock($productid, $warehouseid, $quantity)
+	{
+		global $langs;
+
+		$product = $this->stockProduct($productid);
+		$this->check($product->correct_stock($this->user, $warehouseid, $quantity, 0, $langs->transnoentitiesnoconv('AiChatStartStock'), 0, 'AICHAT-'.dol_print_date(dol_now(), '%Y%m%d%H%M%S')), $product);
 	}
 }
