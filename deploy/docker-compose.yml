@@ -36,14 +36,19 @@ x-dolibarr-env: &dolibarr-env
   DOLI_CRON_KEY: ${DOLI_CRON_KEY}
   DOLI_INIT_DEMO: ${DOLI_INIT_DEMO:-0}
   DOLI_COMPANY_NAME: ${DOLI_COMPANY_NAME:-MyBigCompany}
+  AICHAT_HERMES_URL: http://hermes:8642
+  AICHAT_HERMES_KEY: ${AICHAT_HERMES_KEY:-}
+  AICHAT_MCP_KEY: ${AICHAT_MCP_KEY:-}
 
 networks:
   internal-pod:
   external-pod:
+  ai-pod:
 
 volumes:
   dolibarr_mysql:
   dolibarr_documents:
+  dolibarr_hermes:
 
 services:
   mysql:
@@ -92,6 +97,7 @@ services:
     networks:
       - internal-pod
       - external-pod
+      - ai-pod
 
   cron:
     <<: *dolibarr
@@ -103,3 +109,42 @@ services:
       DOLI_CRON: 1
     networks:
       - internal-pod
+
+  # AI agent behind the AiChat module. Only starts with COMPOSE_PROFILES=ai in .env, see README.md.
+  # No published port: only the app can reach it, and it cannot reach mysql.
+  hermes:
+    image: nousresearch/hermes-agent@sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f
+    profiles: ["ai"]
+    # Hermes gives up on the Dolibarr tools for minutes when they do not answer at its start, so wait
+    # for them: after a reboot, and until the AiChat module is enabled.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        until curl -sf -m 10 -o /dev/null -H "Authorization: Bearer $$AICHAT_MCP_KEY" \
+          -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"ping"}' http://app/custom/aichat/mcp.php
+        do sleep 5; done
+        exec /opt/hermes/docker/entrypoint-dispatch.sh gateway run
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1536M
+        reservations:
+          cpus: '0.1'
+          memory: 256M
+    environment:
+      API_SERVER_ENABLED: "true"
+      API_SERVER_HOST: 0.0.0.0
+      API_SERVER_KEY: ${AICHAT_HERMES_KEY:-}
+      AICHAT_MCP_KEY: ${AICHAT_MCP_KEY:-}
+      AICHAT_MODEL_PROVIDER: ${AICHAT_MODEL_PROVIDER:-anthropic}
+      AICHAT_MODEL: ${AICHAT_MODEL:-claude-sonnet-5-6}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - dolibarr_hermes:/opt/data
+      - ./hermes:/etc/hermes:ro
+    restart: unless-stopped
+    networks:
+      - ai-pod

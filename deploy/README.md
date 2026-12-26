@@ -6,8 +6,8 @@ Every push to `main` triggers [.github/workflows/deploy.yml](../.github/workflow
    `dolibarr/dolibarr:23.0.3-php8.2` image overlaid with this repo's patched
    `htdocs/` (core patches + `htdocs/custom/mystore`).
 2. Pushes it to `ghcr.io/ademir93/dolibarr-store` tagged `latest` + commit SHA.
-3. Over SSH to the server: copies [docker-compose.yml](docker-compose.yml) to
-   `/opt/dolibarr/`, pulls the SHA-pinned image, `docker compose up -d
+3. Over SSH to the server: copies [docker-compose.yml](docker-compose.yml) and
+   [hermes/config.yaml](hermes/config.yaml) to `/opt/dolibarr/`, pulls the SHA-pinned image, `docker compose up -d
    --remove-orphans --renew-anon-volumes`, prunes old images, smoke-tests
    `http://127.0.0.1:8080`.
 
@@ -48,6 +48,34 @@ the server into ghcr.io for each pull.
   `DOLI_URL_ROOT` becomes `$dolibarr_main_url_root`, which Dolibarr uses to build
   every absolute link. If it names the internal `host:8080` address, users
   reached through the reverse proxy get sent to that address by those links.
+
+## AI chat (optional)
+
+The AiChat module needs the Hermes container. It does not start until the
+server's `/opt/dolibarr/.env` has these lines:
+
+```
+COMPOSE_PROFILES=ai
+AICHAT_HERMES_KEY=...       # openssl rand -hex 32
+AICHAT_MCP_KEY=...          # openssl rand -hex 32, a different one
+ANTHROPIC_API_KEY=...       # or OPENAI_API_KEY, see below
+```
+
+- Default model: `AICHAT_MODEL_PROVIDER=anthropic`, `AICHAT_MODEL=claude-sonnet-5-6`.
+  Set both to use another one, together with the key of that provider.
+- Free disk needed: about 6 GB for the image. Memory: about 450 MB when idle,
+  limited to 1.5 GB.
+- After changing `.env`, run the deploy workflow again. After changing only
+  `hermes/config.yaml`, also run `docker compose restart hermes` on the server.
+- Then enable the module **AI chat** in Dolibarr. Hermes waits for it, and starts
+  within a minute. Press *Test the connection* on the setup page of the module.
+- With keys of both providers, the chat offers the models of both.
+- Hermes has no published port. It only shares a network with the app, not with MySQL.
+- The image is pinned by digest. To update it, change the digest in
+  `docker-compose.yml` and try the chat before merging.
+
+To switch it off, remove `COMPOSE_PROFILES=ai` and deploy again: the container
+is removed, and chats stay in the database.
 
 ## Things to know
 

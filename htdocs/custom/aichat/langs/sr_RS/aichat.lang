@@ -1,0 +1,121 @@
+# Language file - Source file is en_US - aichat
+# Serbian (Latin). Keys missing here fall back to en_US.
+
+ModuleAiChatName = AI čet
+ModuleAiChatDesc = Čet sa AI agentom koji poznaje podatke iz Dolibarra
+
+# Chat page
+AiChat = AI čet
+AiChatNew = Novi čet
+AiChatWelcome = Šta želite da saznate ili promenite?
+AiChatWelcomeHelp = Mogu da čitam proizvode, zalihe, kupce, fakture i nopCommerce sinhronizaciju, i da pripremim izmene koje vi potvrđujete.
+AiChatExample1 = Prikaži prodaju po danima za poslednjih 7 dana
+AiChatExample2 = Koji proizvodi imaju manje od 3 komada na zalihama?
+AiChatExample3 = Da li je sve u redu sa nopCommerce sinhronizacijom?
+AiChatExample4 = Promeni cenu proizvoda
+AiChatExample5 = Koji su najprodavaniji proizvodi ovog meseca?
+AiChatPlaceholder = Napišite poruku. Shift+Enter za novi red
+AiChatSend = Pošalji
+AiChatStop = Zaustavi
+AiChatModel = Model
+AiChatDefaultModel = Podrazumevani
+AiChatBadModel = Ovaj model ne postoji
+AiChatThinking = Razmišljam
+AiChatReading = Radim u Dolibarru
+AiChatDownloadCsv = Preuzmi CSV
+AiChatDelete = Obriši čet
+AiChatDeleteQuestion = Obrisati ovaj čet?
+AiChatNetworkError = Dolibarr ne odgovara. Ako se ponavlja, osvežite stranicu.
+AiChatSessionExpired = Sesija je istekla. Osvežite stranicu.
+AiChatStillAnswering = Prethodni odgovor se još piše.
+AiChatNotFound = Ovaj čet ne postoji.
+AiChatBadMessage = Napišite poruku od najviše %s znakova.
+AiChatHermesError = AI nije mogao da odgovori: %s
+AiChatEmptyAnswer = AI je vratio prazan odgovor. Pokušajte ponovo.
+AiChatRunLost = Odgovor je izgubljen jer je AI radio predugo ili je ponovo pokrenut. Pokušajte ponovo.
+AiChatStopped = Zaustavljeno.
+
+# Proposed changes
+AiChatConfirm = Potvrdi
+AiChatReject = Odbij
+AiChatWaiting = Čeka
+AiChatRunning = U toku
+AiChatDone = Urađeno
+AiChatFailed = Nije uspelo
+AiChatRejected = Odbijeno
+AiChatExpired = Isteklo. Zatražite ponovo
+AiChatAlreadyDecided = Ova izmena je već potvrđena, odbijena ili je istekla.
+AiChatDataChanged = Podaci su promenjeni u međuvremenu. Zatražite ponovo.
+AiChatCreateProduct = Napravi proizvod
+AiChatUpdateProduct = Izmeni proizvod
+AiChatAdjustStock = Ispravi zalihe
+AiChatTransferStock = Prenesi zalihe
+AiChatCreateCustomer = Napravi kupca
+AiChatCreateUser = Napravi korisnika
+AiChatRemember = Zapamti za sve naredne četove
+AiChatAddVariants = Dodaj veličine i boje
+AiChatNewValues = Nova vrednost za %s
+AiChatVariantsNumber = Broj varijacija
+AiChatVariantsSkipped = već postoji: %s
+AiChatStartStock = Početno stanje
+AiChatStartStockEach = Početno stanje svake varijacije
+AiChatStartStockOthers = Početno stanje svih ostalih varijacija
+AiChatStartStockTotal = Početno stanje ukupno
+AiChatProductCreatedVariants = Proizvod %s je napravljen, broj varijacija: %s
+AiChatVariantsCreated = %s: broj napravljenih varijacija: %s
+AiChatStocksAdjusted = Promenjeno stanje, broj proizvoda: %s
+AiChatAddValues = Dodaj vrednosti atributa
+AiChatAttribute = Atribut
+AiChatAttributeCreated = Atribut %s je napravljen, vrednosti: %s
+AiChatCreateAttribute = Napravi atribut
+AiChatSimilar = Pažnja, slično već postoji
+AiChatValues = Vrednosti
+AiChatValuesCreated = Nove vrednosti za %s: %s
+AiChatValuesSkipped = Već postoji, preskočeno
+AiChatPriceWithTax = Cena sa PDV-om
+AiChatPriceWithoutTax = Cena bez PDV-a
+AiChatOnSale = U prodaji
+AiChatVariants = Veličine i boje
+AiChatVariantsFollow = Menjaju se i veličine i boje ovog artikla. Cena koja je ručno upisana na nekoj od njih biće zamenjena
+AiChatChange = Promena
+AiChatReason = Razlog
+AiChatQueuedForWebshop = Proizvod se šalje na veb prodavnicu
+AiChatUserNoRights = Nema. Lozinku i dozvole postavite na kartici korisnika
+AiChatBadRef = Šifra ne može da sadrži razmake, kose crte ili navodnike
+AiChatBarcodeUsed = Proizvod %s već ima ovaj bar-kod
+AiChatNotEnoughStock = Magacin %s ima samo %s
+AiChatTransferLabel = Prenos %s (AI čet)
+AiChatProductCreated = Proizvod %s je napravljen (id %s)
+AiChatProductUpdated = Proizvod %s je izmenjen
+AiChatStockAdjusted = Zaliha za %s je sada %s
+AiChatStockTransferred = %s: preneto %s
+AiChatStockTransferredWebshop = %s: preneto %s i poslato na veb prodavnicu
+AiChatCustomerCreated = Kupac %s je napravljen
+AiChatUserCreated = Korisnik %s je napravljen, bez lozinke i dozvola
+AiChatRemembered = Sačuvano. Možete ga obrisati na stranici podešavanja modula
+
+# Log
+AiChatLog = AI dnevnik
+AiChatLogChanges = Izmene
+AiChatLogTools = Sve što je AI čitao
+AiChatConversation = Čet
+
+# Setup
+AiChatSetup = Podešavanja AI četa
+AiChatKnowledge = Šta AI treba da zna
+AiChatInstructions = Uputstva
+AiChatInstructionsHelp = O prodavnici, zahtevima klijenta i na šta da se fokusira. Šalje se uz svaku poruku.
+AiChatConnection = Veza sa Hermesom
+AiChatHermesUrl = Adresa Hermesa
+AICHAT_HERMES_KEY = Hermes ključ
+AICHAT_HERMES_KEYHelp = Ista vrednost kao API_SERVER_KEY u Hermesu
+AICHAT_MCP_KEY = Ključ za Dolibarr alate
+AICHAT_MCP_KEYHelp = Hermes ga šalje da bi koristio alate ovog modula
+AiChatSetByServer = Podešeno na serveru
+AiChatKeySaved = Sačuvan. Ostavite prazno da ostane isti
+AiChatKeyMissing = Nije podešen
+AiChatKeyTooShort = Ključ mora imati najmanje 32 znaka
+AiChatTest = Testiraj vezu
+AiChatTestOk = Hermes odgovara i prihvata ključ
+AiChatNotes = Beleške sačuvane iz četa
+AiChatNotesHelp = AI zna i ove beleške u svakom četu.
