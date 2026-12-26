@@ -67,6 +67,11 @@ foreach (array('Confirm', 'Reject', 'Waiting', 'Done', 'Failed', 'Rejected', 'Ex
 	$texts[$key] = $langs->transnoentitiesnoconv('AiChat'.$key);
 }
 
+// The people who use the chat write Serbian, also when their Dolibarr is in another language.
+$chatlangs = new Translate('', $conf);
+$chatlangs->setDefaultLang(getDolGlobalString('AICHAT_LANG', 'sr_RS'));
+$chatlangs->load('aichat@aichat');
+
 print '<div id="aichat" data-url="'.dol_escape_htmltag(dol_buildpath('/aichat/ajax/chat.php', 1)).'" data-token="'.dol_escape_htmltag($_SESSION['aichat_token']).'" data-texts="'.dol_escape_htmltag(json_encode($texts)).'">';
 
 print '<aside class="aichat-side">';
@@ -77,16 +82,16 @@ print '</aside>';
 print '<section class="aichat-main">';
 print '<div class="aichat-messages" role="log" aria-live="polite">';
 print '<div class="aichat-welcome">';
-print '<h2>'.dol_escape_htmltag($langs->trans('AiChatWelcome')).'</h2>';
-print '<p class="opacitymedium">'.dol_escape_htmltag($langs->trans('AiChatWelcomeHelp')).'</p>';
-foreach (array('AiChatExample1', 'AiChatExample2', 'AiChatExample3', 'AiChatExample4') as $key) {
-	print '<button type="button" class="aichat-example">'.dol_escape_htmltag($langs->trans($key)).'</button>';
+print '<h2>'.dol_escape_htmltag($chatlangs->trans('AiChatWelcome')).'</h2>';
+print '<p class="opacitymedium">'.dol_escape_htmltag($chatlangs->trans('AiChatWelcomeHelp')).'</p>';
+foreach (array('AiChatExample1', 'AiChatExample2', 'AiChatExample3', 'AiChatExample4', 'AiChatExample5') as $key) {
+	print '<button type="button" class="aichat-example">'.dol_escape_htmltag($chatlangs->trans($key)).'</button>';
 }
 print '</div>';
 print '</div>';
 print '<form class="aichat-form">';
 print '<label class="aichat-model" hidden>'.dol_escape_htmltag($langs->trans('AiChatModel')).' <select name="model" class="nosearch"></select></label>';
-print '<textarea name="message" rows="2" maxlength="20000" aria-label="'.dol_escape_htmltag($langs->trans('AiChatPlaceholder')).'" placeholder="'.dol_escape_htmltag($langs->trans('AiChatPlaceholder')).'"></textarea>';
+print '<textarea name="message" rows="2" maxlength="20000" aria-label="'.dol_escape_htmltag($chatlangs->trans('AiChatPlaceholder')).'" placeholder="'.dol_escape_htmltag($chatlangs->trans('AiChatPlaceholder')).'"></textarea>';
 print '<button type="submit" class="button aichat-send">'.dol_escape_htmltag($langs->trans('AiChatSend')).'</button>';
 print '<button type="button" class="button button-cancel aichat-stop" hidden>'.dol_escape_htmltag($langs->trans('AiChatStop')).'</button>';
 print '</form>';

@@ -13,6 +13,7 @@ AiChatExample1 = Prikaži prodaju po danima za poslednjih 7 dana
 AiChatExample2 = Koji proizvodi imaju manje od 3 komada na zalihama?
 AiChatExample3 = Da li je sve u redu sa nopCommerce sinhronizacijom?
 AiChatExample4 = Promeni cenu proizvoda
+AiChatExample5 = Koji su najprodavaniji proizvodi ovog meseca?
 AiChatPlaceholder = Napišite poruku. Shift+Enter za novi red
 AiChatSend = Pošalji
 AiChatStop = Zaustavi

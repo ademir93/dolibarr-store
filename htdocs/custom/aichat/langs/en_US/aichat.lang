@@ -14,6 +14,7 @@ AiChatExample1 = Show sales per day for the last 7 days
 AiChatExample2 = Which products have less than 3 pieces in stock?
 AiChatExample3 = Is everything OK with the nopCommerce sync?
 AiChatExample4 = Change the price of a product
+AiChatExample5 = What are the best sellers this month?
 AiChatPlaceholder = Write a message. Shift+Enter for a new line
 AiChatSend = Send
 AiChatStop = Stop

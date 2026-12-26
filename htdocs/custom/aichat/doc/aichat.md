@@ -40,6 +40,12 @@ The user chooses the model under the messages, and can change it during a chat. 
 Hermes and holds the models of every provider that has a key in `/opt/dolibarr/.env`. "Default" is
 `AICHAT_MODEL`. The choice is saved with the chat, in `llx_aichat_conversation.model`.
 
+## Language
+
+The welcome text and the suggestions are in Serbian (Latin), for every user. The constant `AICHAT_LANG`
+changes that, for example to `en_US`. Buttons, proposals and results follow the language of the user in
+Dolibarr. The AI answers in the language of the question.
+
 ## Add a tool
 
 - Read: add it to `AiChatTools::definitions()` and write the method, `my_tool` becomes `myTool()`.
