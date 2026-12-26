@@ -70,8 +70,8 @@ class AiChatTools
 		$limit = array('type' => 'integer', 'description' => 'Maximum number of rows, 200 at most');
 
 		$tools = array(
-			array('search_products', 'Search products by reference, name or barcode. Returns price and total stock. Sizes and colours of an article are separate products (variants).', array('search' => $text + array('description' => 'Words to look for. Empty lists all products'), 'on_sale_only' => array('type' => 'boolean'), 'limit' => $limit), array()),
-			array('get_product', 'Read one product: prices, barcode, stock in each warehouse, variants with their stock, and nopCommerce id.', array('product_id' => $int, 'ref' => $text), array()),
+			array('search_products', 'Search products by reference, name or barcode. Returns one row for each article. variants_by_price has its sizes and colours, already grouped by price, with the total stock of each group. Use get_product for the stock and the id of each size and colour.', array('search' => $text + array('description' => 'Words to look for. Empty lists all products'), 'on_sale_only' => array('type' => 'boolean'), 'limit' => array('type' => 'integer', 'description' => 'Maximum number of articles, 20 by default, 200 at most')), array()),
+			array('get_product', 'Read one product: prices, barcode, stock in each warehouse, variants with their stock, the same variants grouped by price, and nopCommerce id.', array('product_id' => $int, 'ref' => $text), array()),
 			array('list_warehouses', 'List the warehouses with the number of units in each.', array(), array()),
 			array('stock_report', 'Stock per product, for one warehouse or for all of them together.', array('warehouse_id' => $int, 'search' => $text, 'max_quantity' => $num + array('description' => 'Only products with at most this quantity, for example 0 for products out of stock'), 'min_quantity' => $num, 'limit' => $limit), array()),
 			array('stock_movements', 'List stock movements, latest first.', array('product_id' => $int, 'warehouse_id' => $int, 'from' => $from, 'to' => $to, 'limit' => $limit), array()),
@@ -294,22 +294,194 @@ class AiChatTools
 	private function searchProducts(array $args)
 	{
 		$this->need('produit', 'lire');
+		$canreadstock = $this->user->hasRight('stock', 'lire');
 
-		$sql = "SELECT p.rowid as product_id, p.ref, p.label, p.barcode, p.price as price_without_tax, p.price_ttc as price_with_tax, p.tva_tx as vat_rate, p.tosell as on_sale";
-		if ($this->user->hasRight('stock', 'lire')) {
-			$sql .= ", p.stock as total_stock";
-		}
-		$sql .= ", pc.fk_product_parent as variant_of_product_id";
-		$sql .= " FROM ".$this->db->prefix()."product as p";
-		$sql .= " LEFT JOIN ".$this->db->prefix()."product_attribute_combination as pc ON pc.fk_product_child = p.rowid";
-		$sql .= " WHERE p.entity IN (".getEntity('product').") AND p.fk_product_type = 0";
-		$sql .= $this->searchSql(array('p.ref', 'p.label', 'p.barcode'), isset($args['search']) ? $args['search'] : '');
+		$from = " FROM ".$this->db->prefix()."product as p";
+		$from .= " LEFT JOIN ".$this->db->prefix()."product_attribute_combination as pc ON pc.fk_product_child = p.rowid";
+		$from .= " WHERE p.entity IN (".getEntity('product').") AND p.fk_product_type = 0";
+		$from .= $this->searchSql(array('p.ref', 'p.label', 'p.barcode'), isset($args['search']) ? $args['search'] : '');
 		if (!empty($args['on_sale_only'])) {
-			$sql .= " AND p.tosell = 1";
+			$from .= " AND p.tosell = 1";
 		}
-		$sql .= " ORDER BY p.ref";
 
-		return $this->limited($sql, $args);
+		// One row per article. One row per size and colour would be hundreds, and the AI would shorten them.
+		$sql = "SELECT COALESCE(pc.fk_product_parent, p.rowid) as article_id, COUNT(pc.fk_product_parent) as matching_variants".$from;
+		$sql .= " GROUP BY COALESCE(pc.fk_product_parent, p.rowid) ORDER BY MIN(p.ref)";
+		$found = $this->limited($sql, $args + array('limit' => 20));
+
+		$ids = array();
+		$few = array();
+		foreach ($found['rows'] as $row) {
+			$ids[] = (int) $row['article_id'];
+			if ($row['matching_variants'] > 0 && $row['matching_variants'] <= 5) {
+				$few[] = (int) $row['article_id'];
+			}
+		}
+		if (empty($ids)) {
+			return $found;
+		}
+
+		$columns = "p.rowid as product_id, p.ref, p.label, p.barcode, p.price as price_without_tax, p.price_ttc as price_with_tax, p.tva_tx as vat_rate, p.tosell as on_sale";
+		if ($canreadstock) {
+			$columns .= ", p.stock as total_stock";
+		}
+
+		// A search for one size or for a barcode is about that variant
+		$variants = array();
+		if ($few) {
+			foreach ($this->rows("SELECT ".$columns.", pc.fk_product_parent as article_id".$from." AND pc.fk_product_parent IN (".$this->db->sanitize(implode(',', $few)).") ORDER BY p.ref") as $row) {
+				$articleid = (int) $row['article_id'];
+				unset($row['article_id']);
+				$variants[$articleid][] = $row;
+			}
+		}
+
+		$groups = array();
+		foreach ($this->variantsByPrice($ids, true) as $article) {
+			$groups[$article['product_id']] = $article['groups'];
+		}
+
+		$articles = array();
+		foreach ($this->rows("SELECT ".$columns." FROM ".$this->db->prefix()."product as p WHERE p.rowid IN (".$this->db->sanitize(implode(',', $ids)).")") as $row) {
+			$id = (int) $row['product_id'];
+			if (isset($groups[$id])) {
+				// The article itself is never sold, its variants have the prices and the stock
+				unset($row['price_without_tax'], $row['price_with_tax']);
+				if ($canreadstock) {
+					$row['total_stock'] = array_sum(array_column($groups[$id], 'total_stock'));
+				}
+				$row['variants_by_price'] = $groups[$id];
+			}
+			if (isset($variants[$id])) {
+				$row['matching_variants'] = $variants[$id];
+			}
+			$articles[$id] = $row;
+		}
+
+		$rows = array();
+		foreach ($ids as $id) {
+			if (isset($articles[$id])) {
+				$rows[] = $articles[$id];
+			}
+		}
+
+		return array('rows' => $rows, 'more_rows_exist' => $found['more_rows_exist']);
+	}
+
+	/**
+	 * Group the variants of articles by price, because the AI makes mistakes when it does that itself.
+	 * All variants of an article are in it. In each group only the size has several values, and all of
+	 * them are named. Without an attribute called size, the one with the most values is used.
+	 *
+	 * @param	int[]	$parentids	Ids of the articles. Products without variants are ignored
+	 * @param	bool	$merge		Put colours with the same sizes and prices in one group
+	 * @return	array<int,array{product_id:int,ref:string,label:string,groups:array<int,array<string,mixed>>}>
+	 * @throws	AiChatException
+	 */
+	private function variantsByPrice(array $parentids, $merge = false)
+	{
+		if (empty($parentids)) {
+			return array();
+		}
+		$canreadstock = $this->user->hasRight('stock', 'lire');
+
+		$sql = "SELECT parent.rowid as parent_id, parent.ref as parent_ref, parent.label as parent_label, p.rowid as product_id, p.price_ttc, p.tosell, p.stock, a.label as attribute, v.value";
+		$sql .= " FROM ".$this->db->prefix()."product_attribute_combination as pc";
+		$sql .= " INNER JOIN ".$this->db->prefix()."product as parent ON parent.rowid = pc.fk_product_parent";
+		$sql .= " INNER JOIN ".$this->db->prefix()."product as p ON p.rowid = pc.fk_product_child";
+		$sql .= " INNER JOIN ".$this->db->prefix()."product_attribute_combination2val as c2v ON c2v.fk_prod_combination = pc.rowid";
+		$sql .= " INNER JOIN ".$this->db->prefix()."product_attribute as a ON a.rowid = c2v.fk_prod_attr";
+		$sql .= " INNER JOIN ".$this->db->prefix()."product_attribute_value as v ON v.rowid = c2v.fk_prod_attr_val";
+		$sql .= " WHERE pc.fk_product_parent IN (".$this->db->sanitize(implode(',', array_map('intval', $parentids))).")";
+		$sql .= " AND p.entity IN (".getEntity('product').")";
+		$sql .= " ORDER BY parent.ref, a.position, a.rowid, v.position, v.rowid";
+
+		$articles = array();
+		foreach ($this->rows($sql) as $row) {
+			$parentid = (int) $row['parent_id'];
+			if (!isset($articles[$parentid])) {
+				$articles[$parentid] = array('ref' => $row['parent_ref'], 'label' => $row['parent_label'], 'values' => array(), 'variants' => array());
+			}
+			// The rows come in the order of the values, so the values are met in that order too
+			$articles[$parentid]['values'][$row['attribute']][$row['value']] = count($articles[$parentid]['values'][$row['attribute']] ?? array());
+			$articles[$parentid]['variants'][$row['product_id']]['attributes'][$row['attribute']] = $row['value'];
+			$articles[$parentid]['variants'][$row['product_id']]['price'] = round((float) $row['price_ttc'], 2);
+			$articles[$parentid]['variants'][$row['product_id']]['on_sale'] = (bool) $row['tosell'];
+			$articles[$parentid]['variants'][$row['product_id']]['stock'] = (float) $row['stock'];
+		}
+
+		$list = array();
+		foreach ($articles as $parentid => $article) {
+			$size = '';
+			foreach ($article['values'] as $attribute => $values) {
+				if (preg_match('/^(veli[cč]in|size|broj)/iu', $attribute)) {
+					$size = $attribute;
+					break;
+				}
+				if ($size === '' || count($values) >= count($article['values'][$size])) {
+					$size = $attribute;
+				}
+			}
+
+			$groups = array();
+			$order = array();
+			foreach ($article['variants'] as $variant) {
+				$group = $variant['attributes'];
+				$value = isset($group[$size]) ? $group[$size] : '-';
+				unset($group[$size]);
+				$group['price_with_tax'] = $variant['price'];
+				$group['on_sale'] = $variant['on_sale'];
+				$key = json_encode($group);
+				if (!isset($groups[$key])) {
+					$groups[$key] = $group + array($size => array());
+					if ($canreadstock) {
+						$groups[$key]['total_stock'] = 0;
+					}
+				}
+				$groups[$key][$size][$value] = isset($article['values'][$size][$value]) ? $article['values'][$size][$value] : -1;
+				if ($canreadstock) {
+					$groups[$key]['total_stock'] += $variant['stock'];
+				}
+				$position = array();
+				foreach ($article['values'] as $attribute => $values) {
+					if ($attribute !== $size) {
+						$position[] = isset($variant['attributes'][$attribute]) ? $values[$variant['attributes'][$attribute]] : -1;
+					}
+				}
+				$position[] = $variant['price'];
+				$order[$key] = $position;
+			}
+			uksort($groups, static function ($a, $b) use ($order) {
+				return $order[$a] <=> $order[$b];
+			});
+			foreach ($groups as &$group) {
+				asort($group[$size]);
+				$group[$size] = implode(', ', array_keys($group[$size]));
+			}
+			unset($group);
+
+			if ($merge && count($article['values']) == 2) {
+				$other = array_values(array_diff(array_keys($article['values']), array($size)));
+				$other = (string) $other[0];
+				$merged = array();
+				foreach ($groups as $group) {
+					$key = $group['price_with_tax'].'|'.((int) $group['on_sale']).'|'.$group[$size];
+					if (isset($merged[$key])) {
+						$merged[$key][$other] .= ', '.$group[$other];
+						if ($canreadstock) {
+							$merged[$key]['total_stock'] += $group['total_stock'];
+						}
+					} else {
+						$merged[$key] = $group;
+					}
+				}
+				$groups = $merged;
+			}
+
+			$list[] = array('product_id' => $parentid, 'ref' => $article['ref'], 'label' => $article['label'], 'groups' => array_values($groups));
+		}
+
+		return $list;
 	}
 
 	/**
@@ -354,6 +526,7 @@ class AiChatTools
 		$sql .= " INNER JOIN ".$this->db->prefix()."product as p ON p.rowid = pc.fk_product_child";
 		$sql .= " WHERE pc.fk_product_parent = ".((int) $product->id)." AND p.entity IN (".getEntity('product').") ORDER BY p.ref";
 		$data['variants'] = $this->rows($sql.$this->db->plimit(self::MAX_ROWS));
+		$data['variants_by_price'] = $this->variantsByPrice(array((int) $product->id));
 
 		return $data;
 	}

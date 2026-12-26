@@ -49,6 +49,10 @@ Dolibarr. The AI answers in the language of the question.
 
 ## Add a tool
 
+- Group and add up in the tool, not in the AI. It once shortened a list of hundreds of sizes and gave a
+  size the wrong price. That is why `search_products` returns one row for each article, with
+  `variants_by_price`.
+
 - Read: add it to `AiChatTools::definitions()` and write the method, `my_tool` becomes `myTool()`.
   Check the rights with `need()`.
 - Change: add `propose_my_change` to `AiChatActions::definitions()`, with a case in `prepare()`

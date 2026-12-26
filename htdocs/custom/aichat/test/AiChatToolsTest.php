@@ -264,4 +264,87 @@ class AiChatToolsTest extends CommonClassTest
 		$who->status = User::STATUS_DISABLED;
 		$this->assertFalse(aichatIsAdmin($who), 'A disabled administrator');
 	}
+
+	/**
+	 * The price groups of an article name every size with its own price.
+	 *
+	 * @return void
+	 */
+	public function testVariantsByPrice()
+	{
+		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttribute.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttributeValue.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination.class.php';
+
+		$tools = $this->tools();
+		$article = $this->product(1390);
+		$article->fetch($article->id);
+
+		$ofred4xl = 0;
+		$ids = array();
+		foreach (array('Colour' => array('Red', 'Blue', 'Green', 'White', 'Pink'), 'Size' => array('XL', '3XL', '4XL', '5XL')) as $label => $values) {
+			$attribute = new ProductAttribute($this->savdb);
+			$attribute->ref = strtoupper('T'.$label.substr(uniqid(), -6));
+			$attribute->label = $label;
+			$this->assertGreaterThan(0, $attribute->create($this->savuser), (string) $attribute->error);
+			foreach ($values as $position => $name) {
+				$value = new ProductAttributeValue($this->savdb);
+				$value->fk_product_attribute = $attribute->id;
+				$value->ref = strtoupper($name);
+				$value->value = $name;
+				$value->position = $position + 1;
+				$this->assertGreaterThan(0, $value->create($this->savuser), (string) $value->error);
+				$ids[$name] = array($attribute->id, $value->id);
+			}
+		}
+
+		// Created in another order than the sizes have
+		foreach (array('Red', 'Blue') as $colour) {
+			foreach (array('5XL' => 100, '3XL' => 0, 'XL' => 0, '4XL' => ($colour == 'Red' ? 100 : 0)) as $size => $extra) {
+				$combination = new ProductCombination($this->savdb);
+				$childid = $combination->createProductCombination($this->savuser, $article, array($ids[$colour][0] => $ids[$colour][1], $ids[$size][0] => $ids[$size][1]), array(), false, 0, 0);
+				$this->assertGreaterThan(0, $childid, (string) $combination->error);
+				if ($colour == 'Red' && $size == '4XL') {
+					$ofred4xl = $childid;
+				}
+				$child = new Product($this->savdb);
+				$child->fetch($childid);
+				$child->updatePrice(1390 + $extra, 'TTC', $this->savuser, 0);
+			}
+		}
+
+		$expected = array(
+			array('Colour' => 'Red', 'price_with_tax' => 1390.0, 'on_sale' => true, 'Size' => 'XL, 3XL'),
+			array('Colour' => 'Red', 'price_with_tax' => 1490.0, 'on_sale' => true, 'Size' => '4XL, 5XL'),
+			array('Colour' => 'Blue', 'price_with_tax' => 1390.0, 'on_sale' => true, 'Size' => 'XL, 3XL, 4XL'),
+			array('Colour' => 'Blue', 'price_with_tax' => 1490.0, 'on_sale' => true, 'Size' => '5XL'),
+		);
+		$groups = static function ($list) {
+			return array_map(static function ($group) {
+				unset($group['total_stock']);
+				return $group;
+			}, $list);
+		};
+		$answer = $tools->call('get_product', array('product_id' => $article->id));
+		$this->assertSame($expected, $groups($answer['variants_by_price'][0]['groups']));
+
+		// The search has one row for the article, and the variant when only one matches
+		$answer = $tools->call('search_products', array('search' => $article->ref));
+		$this->assertCount(1, $answer['rows']);
+		$this->assertEquals($article->id, $answer['rows'][0]['product_id']);
+		$this->assertSame($expected, $groups($answer['rows'][0]['variants_by_price']));
+		$this->assertArrayNotHasKey('matching_variants', $answer['rows'][0]);
+
+		$answer = $tools->call('search_products', array('search' => $child->ref));
+		$this->assertSame($child->ref, $answer['rows'][0]['matching_variants'][0]['ref']);
+
+		// Colours with the same sizes at the same price share a group in the search
+		$child->fetch($ofred4xl);
+		$child->updatePrice(1390, 'TTC', $this->savuser, 0);
+		$answer = $tools->call('search_products', array('search' => $article->ref));
+		$this->assertSame(array(
+			array('Colour' => 'Red, Blue', 'price_with_tax' => 1390.0, 'on_sale' => true, 'Size' => 'XL, 3XL, 4XL'),
+			array('Colour' => 'Red, Blue', 'price_with_tax' => 1490.0, 'on_sale' => true, 'Size' => '5XL'),
+		), $groups($answer['rows'][0]['variants_by_price']));
+	}
 }
