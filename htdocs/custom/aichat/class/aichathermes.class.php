@@ -100,12 +100,12 @@ class AiChatHermes
 	}
 
 	/**
-	 * @param	string	$id		Provider and model, for example anthropic/claude-sonnet-5-6
+	 * @param	string	$id		Provider and model, for example anthropic/claude-sonnet-5-6 or anthropic/claude-opus-5-6[1m]
 	 * @return	bool			True when it is written like one. Hermes checks that it exists
 	 */
 	public static function isModelId($id)
 	{
-		return (bool) preg_match('/^[a-z0-9_:.-]{1,60}\/[a-z0-9_:.\/@-]{1,120}$/i', $id);
+		return (bool) preg_match('/^[a-z0-9_:.-]{1,60}\/[a-z0-9][a-z0-9_:.\/@+~\[\]-]{0,119}$/iD', $id);
 	}
 
 	/**

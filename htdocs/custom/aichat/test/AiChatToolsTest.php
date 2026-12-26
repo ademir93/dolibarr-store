@@ -225,4 +225,19 @@ class AiChatToolsTest extends CommonClassTest
 		$answer = $mcp->handle(json_encode(array('jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => array('name' => 'list_users', 'arguments' => array('chat_token' => 'chat-'.str_repeat('0', 40))))));
 		$this->assertTrue($answer['result']['isError']);
 	}
+
+	/**
+	 * Every name that Hermes lists has to be accepted, or the model is missing from the chat.
+	 *
+	 * @return void
+	 */
+	public function testModelIds()
+	{
+		foreach (array('anthropic/claude-sonnet-5-6', 'anthropic/claude-opus-5-6[1m]', 'openrouter/meta-llama/llama-4:free', 'custom:my-server/model@2') as $id) {
+			$this->assertTrue(AiChatHermes::isModelId($id), $id);
+		}
+		foreach (array('', 'claude', '/claude', 'anthropic/', '../..', "anthropic/a b", "anthropic/a\n", 'anthropic/a"b') as $id) {
+			$this->assertFalse(AiChatHermes::isModelId($id), $id);
+		}
+	}
 }
