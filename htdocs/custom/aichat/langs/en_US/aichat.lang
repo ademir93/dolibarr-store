@@ -60,6 +60,7 @@ AiChatVariantsNumber = Variants to create
 AiChatVariantsSkipped = %s already exist
 AiChatStartStock = Starting stock
 AiChatStartStockEach = Starting stock of each variant
+AiChatStartStockOthers = Starting stock of all other variants
 AiChatStartStockTotal = Starting stock in total
 AiChatProductCreatedVariants = Product %s created with %s variants
 AiChatVariantsCreated = %s: %s variants created

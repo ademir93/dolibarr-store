@@ -946,7 +946,7 @@ class AiChatActions
 	 *
 	 * @param	array<string,mixed>	$params		Values of the change
 	 * @param	Product|null		$product	Existing article, null when it is created too
-	 * @return	array{price:float,skipped:int,attributes:array<int,array{label:string,values:array<string,int>}>,variants:array<int,array{values:array<int,string>,price:float,quantity:float}>,exceptions:array<int,array{values:string,number:int,price:float|null,quantity:float|null}>}
+	 * @return	array{price:float,quantity:float,skipped:int,attributes:array<int,array{label:string,values:array<string,int>}>,variants:array<int,array{values:array<int,string>,price:float,quantity:float}>,exceptions:array<int,array{values:string,number:int,price:float|null,quantity:float|null}>}
 	 * @throws	AiChatException
 	 */
 	private function planVariants(array $params, $product)
@@ -1091,7 +1091,7 @@ class AiChatActions
 
 		$exceptions = $this->applyExceptions($params, $product, $attributes, $variants);
 
-		return array('price' => $price, 'skipped' => $skipped, 'attributes' => $attributes, 'variants' => $variants, 'exceptions' => $exceptions);
+		return array('price' => $price, 'quantity' => isset($params['quantity']) ? (float) $params['quantity'] : 0.0, 'skipped' => $skipped, 'attributes' => $attributes, 'variants' => $variants, 'exceptions' => $exceptions);
 	}
 
 	/**
@@ -1200,18 +1200,24 @@ class AiChatActions
 			$number .= ' ('.$langs->transnoentitiesnoconv('AiChatVariantsSkipped', (string) $plan['skipped']).')';
 		}
 		$add($langs->transnoentitiesnoconv('AiChatVariantsNumber'), $number);
+		$others = count($plan['variants']);
 		foreach ($plan['exceptions'] as $exception) {
 			$parts = array();
 			if ($exception['price'] !== null) {
 				$parts[] = $this->money($exception['price']);
 			}
 			if ($exception['quantity'] !== null) {
+				$others -= $exception['number'];	// Two exceptions never give a quantity for the same variant
 				$parts[] = $langs->transnoentitiesnoconv('AiChatStartStock').' '.($exception['number'] > 1 ? $exception['number'].' × ' : '').$exception['quantity'];
 			}
 			$add($exception['values'], implode(', ', $parts));
 		}
 		$total = array_sum(array_column($plan['variants'], 'quantity'));
 		if ($total > 0) {
+			if ($others) {
+				$every = ($others == count($plan['variants']));
+				$add($langs->transnoentitiesnoconv($every ? 'AiChatStartStockEach' : 'AiChatStartStockOthers'), ($others > 1 ? $others.' × ' : '').$plan['quantity']);
+			}
 			$add($langs->transnoentitiesnoconv('AiChatStartStockTotal'), $total);
 		}
 	}
@@ -1249,8 +1255,8 @@ class AiChatActions
 		}
 		$warehouse = $this->warehouse($params['warehouse_id']);
 		$add($langs->transnoentitiesnoconv('Warehouse'), $warehouse->ref);
-		if (!empty($params['quantity'])) {
-			$add($langs->transnoentitiesnoconv(empty($params['variants']) ? 'AiChatStartStock' : 'AiChatStartStockEach'), $params['quantity']);
+		if (!empty($params['quantity']) && empty($params['variants'])) {
+			$add($langs->transnoentitiesnoconv('AiChatStartStock'), $params['quantity']);
 		}
 	}
 

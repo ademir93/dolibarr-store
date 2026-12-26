@@ -1135,6 +1135,7 @@ AiChatSetByServer
 AiChatSetup
 AiChatStartStock
 AiChatStartStockEach
+AiChatStartStockOthers
 AiChatStartStockTotal
 AiChatStillAnswering
 AiChatStockAdjusted

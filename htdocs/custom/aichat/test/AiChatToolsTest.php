@@ -401,6 +401,12 @@ class AiChatToolsTest extends CommonClassTest
 			'warehouse_id' => $warehouse->id,
 		);
 		$proposal = $tools->call('propose_create_product', $article);
+		$conversation = new AiChatConversation($db);
+		$conversation->fetch($db->fetch_object($db->query("SELECT fk_conversation as id FROM ".$db->prefix()."aichat_action WHERE rowid = ".((int) $proposal['proposal_id'])))->id, $this->savuser);
+		$instructions = new ReflectionMethod($conversation, 'buildInstructions');
+		$instructions->setAccessible(true);
+		$text = $instructions->invoke($conversation, $this->savuser, 'token');
+		$this->assertStringContainsString('"tool":"propose_create_product","status":"waiting for Confirm"', $text, 'The AI must know what it proposed');
 		$product = new Product($db);
 		$this->assertSame(0, $product->fetch(0, $article['ref']), 'A proposal must not create anything');
 		$result = $actions->confirm($proposal['proposal_id']);
@@ -434,6 +440,13 @@ class AiChatToolsTest extends CommonClassTest
 			'M Bela' => array(1390.0, 5.0), 'M Žuta' => array(1390.0, 5.0),
 		);
 		$this->assertEquals($expected, $read($product->id));
+
+		// The card says which variants the general quantity is for
+		$lines = array_column($tools->call('propose_create_product', array('ref' => 'A0-'.$suffix, 'quantity' => 1) + $article)['shown_to_user']['lines'], 'new', 'label');
+		$langs = $GLOBALS['langs'];
+		$this->assertEquals('3 × 1', $lines[$langs->transnoentitiesnoconv('AiChatStartStockOthers')]);
+		$this->assertEquals(20, $lines[$langs->transnoentitiesnoconv('AiChatStartStockTotal')]);
+		$this->assertArrayNotHasKey($langs->transnoentitiesnoconv('AiChatStartStockEach'), $lines);
 
 		// A colour later: the sizes come from the article, what exists stays as it is
 		$proposal = $tools->call('propose_add_variants', array('product_id' => $product->id, 'variants' => array(array('attribute' => $colour, 'values' => array('Crna', 'Bela'))), 'exceptions' => array(array('values' => array('4XL', 'Crna'), 'price' => 1590)), 'price_includes_tax' => true, 'quantity' => 2, 'warehouse_id' => $warehouse->id));
