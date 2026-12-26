@@ -26,6 +26,8 @@ document.addEventListener('DOMContentLoaded', function () {
 	const welcome = root.querySelector('.aichat-welcome');
 	const form = root.querySelector('.aichat-form');
 	const input = form.querySelector('textarea');
+	const modelLabel = form.querySelector('.aichat-model');
+	const modelSelect = modelLabel.querySelector('select');
 	const sendButton = form.querySelector('.aichat-send');
 	const stopButton = form.querySelector('.aichat-stop');
 
@@ -34,6 +36,7 @@ document.addEventListener('DOMContentLoaded', function () {
 	let view = 0;		// Changes with the conversation shown, so that a late answer of the old one is ignored
 	let shown = '';		// State drawn last, to redraw only when it changes
 	let timer = null;
+	let model = '';		// Model of the conversation shown, empty for the default
 
 	/* ---- Server ---- */
 
@@ -292,6 +295,9 @@ document.addEventListener('DOMContentLoaded', function () {
 		if (forView !== view) {
 			return;
 		}
+		if (current !== state.id || shown === '') {
+			showModel(state.model);
+		}
 		current = state.id;
 		draw(state);
 		clearTimeout(timer);
@@ -310,6 +316,31 @@ document.addEventListener('DOMContentLoaded', function () {
 				clearTimeout(timer);
 				timer = setTimeout(function () { load(id, forView); }, POLL_MS * 6);
 			}
+		}
+	}
+
+	/* The list takes Hermes a few seconds, so the page works without it until it arrives. */
+	async function drawModels() {
+		const answer = await call('models', {});
+		modelSelect.textContent = '';
+		modelSelect.appendChild(new Option(texts.DefaultModel + (answer.default ? ' (' + answer.default + ')' : ''), ''));
+		answer.providers.forEach(function (provider) {
+			const group = element('optgroup');
+			group.label = provider.name;
+			provider.models.forEach(function (item) { group.appendChild(new Option(item.name, item.id)); });
+			modelSelect.appendChild(group);
+		});
+		modelLabel.hidden = false;
+		showModel(model);
+	}
+
+	function showModel(id) {
+		model = id;
+		modelSelect.value = id;
+		if (modelSelect.selectedIndex < 0 && modelSelect.options.length) {
+			// The key of its provider was removed
+			model = '';
+			modelSelect.value = '';
 		}
 	}
 
@@ -359,7 +390,7 @@ document.addEventListener('DOMContentLoaded', function () {
 		const forView = view;
 		sendButton.disabled = true;
 		try {
-			const state = await call('send', { id: current, message: message });
+			const state = await call('send', { id: current, message: message, model: model });
 			if (forView === view) {
 				input.value = '';
 				shown = '';		// Scroll to the new message
@@ -418,6 +449,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			showError(error);
 		}
 	});
+	modelSelect.addEventListener('change', function () { model = modelSelect.value; });
 	root.querySelector('.aichat-new').addEventListener('click', function () { show(0); });
 	welcome.querySelectorAll('.aichat-example').forEach(function (button) {
 		button.addEventListener('click', function () {
@@ -427,4 +459,5 @@ document.addEventListener('DOMContentLoaded', function () {
 	});
 
 	show(0);
+	drawModels().catch(function () { modelLabel.hidden = true; });	// The default model still answers
 });

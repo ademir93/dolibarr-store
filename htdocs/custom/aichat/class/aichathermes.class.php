@@ -45,13 +45,17 @@ class AiChatHermes
 	 * @param	string								$input			Message of the user
 	 * @param	array<int,array{role:string,content:string}>	$history	Earlier messages, oldest first
 	 * @param	string								$instructions	System instructions
+	 * @param	string								$model			One of listModels(), empty for the default of Hermes
 	 * @return	string|false										Run id, false on error
 	 */
-	public function startRun($input, array $history, $instructions)
+	public function startRun($input, array $history, $instructions, $model = '')
 	{
 		$body = array('input' => $input, 'instructions' => $instructions);
 		if (!empty($history)) {
 			$body['conversation_history'] = $history;
+		}
+		if ($model !== '') {
+			list($body['provider'], $body['model']) = explode('/', $model, 2);
 		}
 
 		$answer = $this->call('POST', '/v1/runs', $body);
@@ -64,6 +68,44 @@ class AiChatHermes
 		}
 
 		return (string) $answer['run_id'];
+	}
+
+	/**
+	 * Models the user can choose: those of the providers that have a key in Hermes.
+	 *
+	 * @return	array{default:string,providers:array<int,array{name:string,models:array<int,array{id:string,name:string}>}>}|false
+	 */
+	public function listModels()
+	{
+		$answer = $this->call('GET', '/api/model/options?include_unconfigured=false');
+		if ($answer === false) {
+			return false;
+		}
+
+		$list = array('default' => isset($answer['model']) ? (string) $answer['model'] : '', 'providers' => array());
+		foreach (isset($answer['providers']) && is_array($answer['providers']) ? $answer['providers'] : array() as $provider) {
+			$models = array();
+			foreach (isset($provider['models']) && is_array($provider['models']) ? $provider['models'] : array() as $model) {
+				$id = $provider['slug'].'/'.$model;
+				if (self::isModelId($id)) {
+					$models[] = array('id' => $id, 'name' => (string) $model);
+				}
+			}
+			if ($models) {
+				$list['providers'][] = array('name' => ucfirst((string) $provider['name']), 'models' => $models);
+			}
+		}
+
+		return $list;
+	}
+
+	/**
+	 * @param	string	$id		Provider and model, for example anthropic/claude-sonnet-5-6
+	 * @return	bool			True when it is written like one. Hermes checks that it exists
+	 */
+	public static function isModelId($id)
+	{
+		return (bool) preg_match('/^[a-z0-9_:.-]{1,60}\/[a-z0-9_:.\/@-]{1,120}$/i', $id);
 	}
 
 	/**

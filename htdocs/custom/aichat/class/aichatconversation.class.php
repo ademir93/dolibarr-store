@@ -58,6 +58,8 @@ class AiChatConversation
 	public $title = '';
 	/** @var string Hermes run id */
 	public $run_id = '';
+	/** @var string Model chosen by the user, empty for the default of Hermes */
+	public $model = '';
 	/** @var string State, one of the RUN_ constants */
 	public $run_status = self::RUN_IDLE;
 	/** @var int Start of the run */
@@ -114,7 +116,7 @@ class AiChatConversation
 	{
 		global $conf;
 
-		$sql = "SELECT rowid, fk_user, title, run_id, run_status, date_run";
+		$sql = "SELECT rowid, fk_user, title, model, run_id, run_status, date_run";
 		$sql .= " FROM ".$this->db->prefix()."aichat_conversation";
 		$sql .= " WHERE entity = ".((int) $conf->entity)." AND ".$where;
 		$resql = $this->db->query($sql);
@@ -126,6 +128,7 @@ class AiChatConversation
 		$this->id = (int) $obj->rowid;
 		$this->fk_user = (int) $obj->fk_user;
 		$this->title = (string) $obj->title;
+		$this->model = (string) $obj->model;
 		$this->run_id = (string) $obj->run_id;
 		$this->run_status = (string) $obj->run_status;
 		$this->date_run = (int) $this->db->jdate($obj->date_run);
@@ -245,9 +248,10 @@ class AiChatConversation
 	 *
 	 * @param	User	$user		User who writes
 	 * @param	string	$text		Message
+	 * @param	string	$model		Model that answers, empty for the default of Hermes
 	 * @return	bool				False when it could not be sent, see $this->error
 	 */
-	public function send($user, $text)
+	public function send($user, $text, $model = '')
 	{
 		global $langs;
 
@@ -256,6 +260,7 @@ class AiChatConversation
 		// Only one answer at a time: the update takes the conversation, or finds it taken.
 		$sql = "UPDATE ".$this->db->prefix()."aichat_conversation";
 		$sql .= " SET run_status = '".self::RUN_STARTING."', run_id = NULL, run_token_hash = '".$this->db->escape(hash('sha256', $token))."', date_run = '".$this->db->idate(dol_now())."'";
+		$sql .= ", model = ".($model !== '' ? "'".$this->db->escape($model)."'" : "NULL");
 		$sql .= " WHERE rowid = ".((int) $this->id)." AND run_status = '".self::RUN_IDLE."'";
 		$resql = $this->db->query($sql);
 		if (!$resql || $this->db->affected_rows($resql) != 1) {
@@ -272,10 +277,11 @@ class AiChatConversation
 			}
 		}
 
+		$this->model = $model;
 		$this->addMessage('user', $text);
 
 		$hermes = new AiChatHermes();
-		$runid = $hermes->startRun($text, $history, $this->buildInstructions($user, $token));
+		$runid = $hermes->startRun($text, $history, $this->buildInstructions($user, $token), $model);
 		if ($runid === false) {
 			$this->finish('error', $langs->trans('AiChatHermesError', $hermes->error));
 			return true;	// The message is saved and the error is shown in the conversation

@@ -1077,6 +1077,7 @@ AiChat
 AiChatAdjustStock
 AiChatAlreadyDecided
 AiChatBadMessage
+AiChatBadModel
 AiChatBadRef
 AiChatBarcodeUsed
 AiChatChange
@@ -1105,6 +1106,7 @@ AiChatKnowledge
 AiChatLog
 AiChatLogChanges
 AiChatLogTools
+AiChatModel
 AiChatNew
 AiChatNotEnoughStock
 AiChatNotFound

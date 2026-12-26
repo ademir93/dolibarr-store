@@ -34,6 +34,12 @@ browser -> Confirm -> AiChatActions::confirm (changes Dolibarr)
 Data that the tools return is sent to the model provider. That includes customer names and
 contact details when the question needs them.
 
+## Models
+
+The user chooses the model under the messages, and can change it during a chat. The list comes from
+Hermes and holds the models of every provider that has a key in `/opt/dolibarr/.env`. "Default" is
+`AICHAT_MODEL`. The choice is saved with the chat, in `llx_aichat_conversation.model`.
+
 ## Add a tool
 
 - Read: add it to `AiChatTools::definitions()` and write the method, `my_tool` becomes `myTool()`.

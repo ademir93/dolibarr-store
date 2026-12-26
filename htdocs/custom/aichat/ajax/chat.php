@@ -108,6 +108,7 @@ function aichatState($conversation, $actions)
 	return array(
 		'id' => $conversation->id,
 		'title' => $conversation->title,
+		'model' => $conversation->model,
 		'running' => $conversation->run_status != AiChatConversation::RUN_IDLE,
 		'tools' => $tools,
 		'messages' => $conversation->getMessages(),
@@ -141,16 +142,29 @@ if ($action == 'list') {
 	aichatAnswer(array('conversations' => $conversation->listOfUser($user)));
 }
 
+if ($action == 'models') {
+	$hermes = new AiChatHermes();
+	$models = $hermes->listModels();
+	if ($models === false) {
+		aichatAnswer(array('error' => $langs->transnoentitiesnoconv('AiChatHermesError', $hermes->error)), 502);
+	}
+	aichatAnswer($models);
+}
+
 if ($action == 'send') {
 	$text = isset($input['message']) && is_string($input['message']) ? trim($input['message']) : '';
 	if ($text === '' || dol_strlen($text) > AiChatConversation::MESSAGE_MAX_LENGTH) {
 		aichatAnswer(array('error' => $langs->transnoentitiesnoconv('AiChatBadMessage', (string) AiChatConversation::MESSAGE_MAX_LENGTH)), 400);
 	}
+	$model = isset($input['model']) && is_string($input['model']) ? $input['model'] : '';
+	if ($model !== '' && !AiChatHermes::isModelId($model)) {
+		aichatAnswer(array('error' => $langs->transnoentitiesnoconv('AiChatBadModel')), 400);
+	}
 	$found = $id > 0 ? $conversation->fetch($id, $user) : $conversation->create($user, $text);
 	if (!$found) {
 		aichatAnswer(array('error' => $langs->transnoentitiesnoconv('AiChatNotFound')), 404);
 	}
-	if (!$conversation->send($user, $text)) {
+	if (!$conversation->send($user, $text, $model)) {
 		aichatAnswer(array('error' => $conversation->error), 409);
 	}
 	aichatAnswer(aichatState($conversation, $actions));

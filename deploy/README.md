@@ -67,8 +67,9 @@ ANTHROPIC_API_KEY=...       # or OPENAI_API_KEY, see below
   limited to 1.5 GB.
 - After changing `.env`, run the deploy workflow again. After changing only
   `hermes/config.yaml`, also run `docker compose restart hermes` on the server.
-- Then enable the module **AI chat** in Dolibarr and press *Test the connection*
-  on its setup page.
+- Then enable the module **AI chat** in Dolibarr. Hermes waits for it, and starts
+  within a minute. Press *Test the connection* on the setup page of the module.
+- With keys of both providers, the chat offers the models of both.
 - Hermes has no published port. It only shares a network with the app, not with MySQL.
 - The image is pinned by digest. To update it, change the digest in
   `docker-compose.yml` and try the chat before merging.

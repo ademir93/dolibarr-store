@@ -115,7 +115,16 @@ services:
   hermes:
     image: nousresearch/hermes-agent@sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f
     profiles: ["ai"]
-    command: gateway run
+    # Hermes gives up on the Dolibarr tools for minutes when they do not answer at its start, so wait
+    # for them: after a reboot, and until the AiChat module is enabled.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        until curl -sf -m 10 -o /dev/null -H "Authorization: Bearer $$AICHAT_MCP_KEY" \
+          -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"ping"}' http://app/custom/aichat/mcp.php
+        do sleep 5; done
+        exec /opt/hermes/docker/entrypoint-dispatch.sh gateway run
     deploy:
       resources:
         limits:

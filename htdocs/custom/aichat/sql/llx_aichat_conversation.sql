@@ -19,6 +19,7 @@ CREATE TABLE llx_aichat_conversation(
 	entity          integer DEFAULT 1 NOT NULL,
 	fk_user         integer NOT NULL,                    -- owner, the only user who can read it
 	title           varchar(255),
+	model           varchar(200) DEFAULT NULL,          -- provider/model chosen by the user, null for the default of Hermes
 	run_id          varchar(128) DEFAULT NULL,           -- Hermes run that is being answered
 	run_status      varchar(16) DEFAULT 'idle' NOT NULL, -- idle, starting, running
 	run_token_hash  varchar(64) DEFAULT NULL,            -- sha256 of the token the tools need, only set during a run

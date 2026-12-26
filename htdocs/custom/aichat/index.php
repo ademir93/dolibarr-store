@@ -63,7 +63,7 @@ if (empty($_SESSION['aichat_token'])) {
 llxHeader('', $langs->trans('AiChat'), '', '', 0, 0, array('/aichat/js/aichat.js'), array('/aichat/css/aichat.css'), '', 'mod-aichat page-index');
 
 $texts = array();
-foreach (array('Confirm', 'Reject', 'Waiting', 'Done', 'Failed', 'Rejected', 'Expired', 'Thinking', 'Reading', 'DownloadCsv', 'NetworkError', 'DeleteQuestion', 'Delete') as $key) {
+foreach (array('Confirm', 'Reject', 'Waiting', 'Done', 'Failed', 'Rejected', 'Expired', 'Thinking', 'Reading', 'DownloadCsv', 'NetworkError', 'DeleteQuestion', 'Delete', 'DefaultModel') as $key) {
 	$texts[$key] = $langs->transnoentitiesnoconv('AiChat'.$key);
 }
 
@@ -85,6 +85,7 @@ foreach (array('AiChatExample1', 'AiChatExample2', 'AiChatExample3', 'AiChatExam
 print '</div>';
 print '</div>';
 print '<form class="aichat-form">';
+print '<label class="aichat-model" hidden>'.dol_escape_htmltag($langs->trans('AiChatModel')).' <select name="model" class="nosearch"></select></label>';
 print '<textarea name="message" rows="2" maxlength="20000" aria-label="'.dol_escape_htmltag($langs->trans('AiChatPlaceholder')).'" placeholder="'.dol_escape_htmltag($langs->trans('AiChatPlaceholder')).'"></textarea>';
 print '<button type="submit" class="button aichat-send">'.dol_escape_htmltag($langs->trans('AiChatSend')).'</button>';
 print '<button type="button" class="button button-cancel aichat-stop" hidden>'.dol_escape_htmltag($langs->trans('AiChatStop')).'</button>';
