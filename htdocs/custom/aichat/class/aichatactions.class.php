@@ -84,6 +84,8 @@ class AiChatActions
 			array('propose_add_variants', 'Prepare more sizes or colours for an existing article. An attribute that is left out gets all the values the article already has. Combinations that exist are skipped. The user has to confirm it.', array('product_id' => $int + array('description' => 'The article, not one of its sizes'), 'variants' => $variants, 'exceptions' => $exceptions, 'price_includes_tax' => $withtax, 'quantity' => $quantity, 'warehouse_id' => $int), array('product_id', 'variants')),
 			array('propose_update_product', 'Prepare a change of an existing product. Give only the values that change. The user has to confirm it.', array('product_id' => $int, 'label' => $text, 'price' => $num, 'price_includes_tax' => $withtax, 'vat_rate' => $num, 'barcode' => $text, 'description' => $text, 'on_sale' => $bool), array('product_id')),
 			array('propose_adjust_stock', 'Prepare a stock correction of a product in one warehouse. The user has to confirm it.', array('product_id' => $int, 'warehouse_id' => $int, 'change' => $num + array('description' => 'Units to add, negative to remove'), 'reason' => $text), array('product_id', 'warehouse_id', 'change', 'reason')),
+			array('propose_create_attribute', 'Prepare a new attribute for variants, such as Materijal, with its values. Only for an attribute that does not exist: use propose_add_attribute_values to add a size or colour. The user has to confirm it.', array('name' => $text, 'values' => $texts), array('name', 'values')),
+			array('propose_add_attribute_values', 'Prepare new values for an attribute that exists, such as a new colour. Values that exist are skipped. This does not add them to a product. The user has to confirm it.', array('attribute' => $text + array('description' => 'Name from list_attributes'), 'values' => $texts), array('attribute', 'values')),
 			array('propose_adjust_stocks', 'Prepare stock corrections of several products or sizes in one warehouse, all on one card. The user has to confirm it.', array('warehouse_id' => $int, 'changes' => array('type' => 'array', 'items' => array('type' => 'object', 'properties' => array('product_id' => $int, 'change' => $num + array('description' => 'Units to add, negative to remove')), 'required' => array('product_id', 'change'))), 'reason' => $text), array('warehouse_id', 'changes', 'reason')),
 			array('propose_transfer_stock', 'Prepare a stock transfer between two warehouses. A transfer from the nopCommerce source warehouse to the webshop warehouse also queues the product for the webshop. The user has to confirm it.', array('product_id' => $int, 'from_warehouse_id' => $int, 'to_warehouse_id' => $int, 'quantity' => $num), array('product_id', 'from_warehouse_id', 'to_warehouse_id', 'quantity')),
 			array('propose_create_customer', 'Prepare a new customer. The user has to confirm it.', array('name' => $text, 'email' => $text, 'phone' => $text, 'address' => $text, 'zip' => $text, 'town' => $text), array('name')),
@@ -108,6 +110,7 @@ class AiChatActions
 		$langs->loadLangs(array('products', 'stocks', 'companies', 'users', 'aichat@aichat'));
 
 		$prepared = $this->prepare($code, $params);
+		$prepared['summary']['lang'] = $langs->defaultlang;
 
 		$sql = "INSERT INTO ".$this->db->prefix()."aichat_action (entity, fk_conversation, fk_user, code, params, summary, status, date_creation) VALUES (";
 		$sql .= ((int) $conf->entity).", ".((int) $conversation->id).", ".((int) $this->user->id).", '".$this->db->escape($code)."'";
@@ -132,7 +135,7 @@ class AiChatActions
 	 */
 	public function confirm($id)
 	{
-		global $langs;
+		global $conf, $langs;
 
 		$langs->loadLangs(array('products', 'stocks', 'companies', 'users', 'errors', 'aichat@aichat'));
 
@@ -146,10 +149,23 @@ class AiChatActions
 
 		$this->db->begin();
 		try {
-			$prepared = $this->prepare($row->code, $params);
+			// Describe it again in the language of the proposal. The page can have another one, when Dolibarr
+			// takes it from the browser, and then the same change would look different.
+			$pagelangs = $langs;
+			$proposed = json_decode($row->summary, true);
+			$lang = empty($proposed['lang']) ? $langs->defaultlang : $proposed['lang'];
+			$langs = new Translate('', $conf);
+			$langs->setDefaultLang($lang);
+			$langs->loadLangs(array('products', 'stocks', 'companies', 'users', 'errors', 'aichat@aichat'));
+			try {
+				$prepared = $this->prepare($row->code, $params);
+				$prepared['summary']['lang'] = $lang;
+			} finally {
+				$langs = $pagelangs;
+			}
 			// What the user read has to be what runs. If a price or a name changed since, ask again.
 			// The stock quantities are only informative, the change itself is relative.
-			if (in_array($row->code, array('update_product', 'add_variants')) && json_encode($prepared['summary']) !== $row->summary) {
+			if (in_array($row->code, array('update_product', 'add_variants', 'create_attribute', 'add_attribute_values')) && json_encode($prepared['summary']) !== $row->summary) {
 				throw new AiChatException($langs->transnoentitiesnoconv('AiChatDataChanged'));
 			}
 			$message = $this->execute($row->code, $prepared['params']);
@@ -405,6 +421,46 @@ class AiChatActions
 				$title = 'AiChatAdjustStock';
 				break;
 
+			case 'create_attribute':
+				$this->needVariants();
+				$known = self::listAttributes($this->db);
+				$this->checkName($params['name']);
+				if (self::findAttribute($known, $params['name'])) {
+					throw new AiChatException('The attribute '.$params['name'].' exists. Use propose_add_attribute_values to add values to it');
+				}
+				$values = $this->newValues($params['values'], array());
+				$add($langs->transnoentitiesnoconv('AiChatAttribute'), $params['name']);
+				$add($langs->transnoentitiesnoconv('AiChatValues'), implode(', ', $values['new']));
+				$similar = self::similar(array($params['name']), array_column($known, 'label'));
+				if ($similar) {
+					$add($langs->transnoentitiesnoconv('AiChatSimilar'), implode(', ', $similar));
+				}
+				$title = 'AiChatCreateAttribute';
+				break;
+
+			case 'add_attribute_values':
+				$this->needVariants();
+				$known = self::listAttributes($this->db);
+				$attributeid = self::findAttribute($known, $params['attribute']);
+				if (!$attributeid) {
+					throw new AiChatException('There is no attribute '.$params['attribute'].'. Dolibarr has: '.implode(', ', array_column($known, 'label')));
+				}
+				$values = $this->newValues($params['values'], $known[$attributeid]['values']);
+				if (!$values['new']) {
+					throw new AiChatException($known[$attributeid]['label'].' already has all these values: '.implode(', ', $values['existing']));
+				}
+				$add($langs->transnoentitiesnoconv('AiChatAttribute'), $known[$attributeid]['label']);
+				$add($langs->transnoentitiesnoconv('AiChatNewValues', $known[$attributeid]['label']), implode(', ', $values['new']));
+				if ($values['existing']) {
+					$add($langs->transnoentitiesnoconv('AiChatValuesSkipped'), implode(', ', $values['existing']));
+				}
+				$similar = self::similar($values['new'], array_column($known[$attributeid]['values'], 'value'));
+				if ($similar) {
+					$add($langs->transnoentitiesnoconv('AiChatSimilar'), implode(', ', $similar));
+				}
+				$title = 'AiChatAddValues';
+				break;
+
 			case 'adjust_stocks':
 				$this->need('stock', 'mouvement', 'creer');
 				$warehouse = $this->warehouse($params['warehouse_id']);
@@ -608,6 +664,29 @@ class AiChatActions
 				$this->check($result, $product);
 
 				return $langs->transnoentitiesnoconv('AiChatStockAdjusted', $product->ref, (string) $this->stockIn($product, $params['warehouse_id']));
+
+			case 'create_attribute':
+				require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttribute.class.php';
+				$attribute = new ProductAttribute($this->db);
+				$attribute->ref = self::unaccent($params['name']);
+				$attribute->label = $params['name'];
+				$this->check($attribute->create($this->user), $attribute);
+				$values = $this->newValues($params['values'], array());
+				foreach ($values['new'] as $name) {
+					$this->createValue($attribute->id, $name);
+				}
+
+				return $langs->transnoentitiesnoconv('AiChatAttributeCreated', $attribute->label, implode(', ', $values['new']));
+
+			case 'add_attribute_values':
+				$known = self::listAttributes($this->db);
+				$attributeid = self::findAttribute($known, $params['attribute']);
+				$values = $this->newValues($params['values'], $known[$attributeid]['values']);
+				foreach ($values['new'] as $name) {
+					$this->createValue($attributeid, $name);
+				}
+
+				return $langs->transnoentitiesnoconv('AiChatValuesCreated', $known[$attributeid]['label'], implode(', ', $values['new']));
 
 			case 'adjust_stocks':
 				$code = 'AICHAT-'.dol_print_date(dol_now(), '%Y%m%d%H%M%S');
@@ -942,11 +1021,132 @@ class AiChatActions
 	}
 
 	/**
+	 * Stop when the user cannot add attributes, or the module is off.
+	 *
+	 * @return	void
+	 * @throws	AiChatException
+	 */
+	private function needVariants()
+	{
+		if (!isModEnabled('variants')) {
+			throw new AiChatException('The module Product variants is not enabled');
+		}
+		$this->need('variants', 'write');
+	}
+
+	/**
+	 * @param	array<int,array{ref:string,label:string,values:array<int,array{ref:string,value:string}>}>	$known	Answer of listAttributes()
+	 * @param	string	$name	Name or reference, accents and case do not matter
+	 * @return	int				Row id, 0 when there is none
+	 */
+	private static function findAttribute(array $known, $name)
+	{
+		foreach ($known as $id => $attribute) {
+			if (in_array(self::normalize($name), array(self::normalize($attribute['label']), self::normalize($attribute['ref'])), true)) {
+				return $id;
+			}
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Check the name of a new attribute or value.
+	 *
+	 * @param	string	$name	Name
+	 * @return	void
+	 * @throws	AiChatException
+	 */
+	private function checkName($name)
+	{
+		if (dol_strlen($name) > 50 || preg_match('/[<>"\\\\\/,]/', $name) || !preg_match('/[\p{L}\p{N}]/u', $name)) {
+			throw new AiChatException('This is not a good name for an attribute, size or colour: '.$name);
+		}
+	}
+
+	/**
+	 * Split names in new values and values that the attribute has.
+	 *
+	 * @param	string[]	$names	Names asked for
+	 * @param	array<int,array{ref:string,value:string}>	$known	Values of the attribute
+	 * @return	array{new:string[],existing:string[]}
+	 * @throws	AiChatException
+	 */
+	private function newValues(array $names, array $known)
+	{
+		if (!$names || count($names) > self::MAX_VARIANTS) {
+			throw new AiChatException('Give between 1 and '.self::MAX_VARIANTS.' values');
+		}
+		$have = array();
+		foreach ($known as $value) {
+			$have[self::normalize($value['ref'])] = $value['value'];
+			$have[self::normalize($value['value'])] = $value['value'];
+		}
+
+		$new = array();
+		$existing = array();
+		foreach ($names as $name) {
+			$key = self::normalize($name);
+			if (isset($have[$key])) {
+				$existing[$key] = $have[$key];
+			} elseif (!isset($new[$key])) {
+				$this->checkName($name);
+				$new[$key] = $name;
+			}
+		}
+
+		return array('new' => array_values($new), 'existing' => array_values(array_unique($existing)));
+	}
+
+	/**
+	 * Existing names that differ from a new one by one letter, such as Crna and Crni. Names with a digit
+	 * are left out, because 30 and 32 or 3XL and 4XL are different sizes.
+	 *
+	 * @param	string[]	$names		New names
+	 * @param	string[]	$existing	Names in Dolibarr
+	 * @return	string[]
+	 */
+	private static function similar(array $names, array $existing)
+	{
+		$list = array();
+		foreach ($names as $name) {
+			foreach ($existing as $other) {
+				$a = self::normalize((string) $name);
+				$b = self::normalize($other);
+				if (min(strlen($a), strlen($b)) >= 4 && !preg_match('/\d/', $a.$b) && levenshtein($a, $b) <= 1) {
+					$list[$other] = $other;
+				}
+			}
+		}
+
+		return array_values($list);
+	}
+
+	/**
+	 * @param	int		$attributeid	Attribute
+	 * @param	string	$name			Name of the value
+	 * @return	int						Row id
+	 * @throws	AiChatException
+	 */
+	private function createValue($attributeid, $name)
+	{
+		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttributeValue.class.php';
+
+		$value = new ProductAttributeValue($this->db);
+		$value->fk_product_attribute = $attributeid;
+		$value->ref = self::unaccent($name);
+		$value->value = $name;
+		$this->check($value->create($this->user), $value);
+
+		return $value->id;
+	}
+
+	/**
 	 * Work out which variants to create, with the price and the stock of each.
 	 *
 	 * @param	array<string,mixed>	$params		Values of the change
 	 * @param	Product|null		$product	Existing article, null when it is created too
-	 * @return	array{price:float,quantity:float,skipped:int,attributes:array<int,array{label:string,values:array<string,int>}>,variants:array<int,array{values:array<int,string>,price:float,quantity:float}>,exceptions:array<int,array{values:string,number:int,price:float|null,quantity:float|null}>}
+	 * @return	array{price:float,quantity:float,skipped:int,attributes:array<int,array{label:string,values:array<string,int>,known:string[]}>,variants:array<int,array{values:array<int,string>,price:float,quantity:float}>,exceptions:array<int,array{values:string,number:int,price:float|null,quantity:float|null}>}
 	 * @throws	AiChatException
 	 */
 	private function planVariants(array $params, $product)
@@ -963,13 +1163,7 @@ class AiChatActions
 		// Values asked for: attribute id => array(value => id, 0 for a value that is not in Dolibarr yet)
 		$asked = array();
 		foreach ($params['variants'] as $variant) {
-			$attributeid = 0;
-			foreach ($known as $id => $attribute) {
-				if (in_array(self::normalize($variant['attribute']), array(self::normalize($attribute['label']), self::normalize($attribute['ref'])), true)) {
-					$attributeid = $id;
-					break;
-				}
-			}
+			$attributeid = self::findAttribute($known, $variant['attribute']);
 			if (!$attributeid) {
 				throw new AiChatException('There is no attribute '.$variant['attribute'].'. Dolibarr has: '.implode(', ', array_column($known, 'label')));
 			}
@@ -988,8 +1182,9 @@ class AiChatActions
 						}
 					}
 				}
-				if (!$valueid && (dol_strlen($name) > 50 || preg_match('/[<>"\\\\\/,]/', $name))) {
-					throw new AiChatException('This is not a good name for a size or colour: '.$name);
+				if (!$valueid) {
+					$this->need('variants', 'write');
+					$this->checkName($name);
 				}
 				$asked[$attributeid][$name] = $valueid;
 			}
@@ -1054,7 +1249,7 @@ class AiChatActions
 				uasort($asked[$attributeid], static function ($a, $b) use ($position) {
 					return ($a ? $position[$a] : PHP_INT_MAX) <=> ($b ? $position[$b] : PHP_INT_MAX);
 				});
-				$attributes[$attributeid] = array('label' => $attribute['label'], 'values' => $asked[$attributeid]);
+				$attributes[$attributeid] = array('label' => $attribute['label'], 'values' => $asked[$attributeid], 'known' => array_column($attribute['values'], 'value'));
 			}
 		}
 
@@ -1099,7 +1294,7 @@ class AiChatActions
 	 *
 	 * @param	array<string,mixed>	$params			Values of the change
 	 * @param	Product|null		$product		Existing article, null when it is created too
-	 * @param	array<int,array{label:string,values:array<string,int>}>	$attributes	Attributes of the plan
+	 * @param	array<int,array{label:string,values:array<string,int>,known:string[]}>	$attributes	Attributes of the plan
 	 * @param	array<int,array{values:array<int,string>,price:float,quantity:float}>	$variants	Variants of the plan, changed here
 	 * @return	array<int,array{values:string,number:int,price:float|null,quantity:float|null}>
 	 * @throws	AiChatException
@@ -1193,6 +1388,10 @@ class AiChatActions
 			$new = array_keys($attribute['values'], 0, true);
 			if ($new) {
 				$add($langs->transnoentitiesnoconv('AiChatNewValues', $attribute['label']), implode(', ', $new));
+				$similar = self::similar($new, $attribute['known']);
+				if ($similar) {
+					$add($langs->transnoentitiesnoconv('AiChatSimilar'), implode(', ', $similar));
+				}
 			}
 		}
 		$number = (string) count($plan['variants']);
@@ -1270,8 +1469,6 @@ class AiChatActions
 	 */
 	private function createVariants(array $params, $productid)
 	{
-		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttribute.class.php';
-		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductAttributeValue.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/variants/class/ProductCombination2ValuePair.class.php';
 
@@ -1283,12 +1480,7 @@ class AiChatActions
 		foreach ($plan['attributes'] as $attributeid => $attribute) {
 			foreach ($attribute['values'] as $name => $valueid) {
 				if (!$valueid) {
-					$value = new ProductAttributeValue($this->db);
-					$value->fk_product_attribute = $attributeid;
-					$value->ref = self::unaccent((string) $name);
-					$value->value = (string) $name;
-					$this->check($value->create($this->user), $value);
-					$plan['attributes'][$attributeid]['values'][$name] = $value->id;
+					$plan['attributes'][$attributeid]['values'][$name] = $this->createValue($attributeid, (string) $name);
 				}
 			}
 		}

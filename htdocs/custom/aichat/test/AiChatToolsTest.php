@@ -133,7 +133,13 @@ class AiChatToolsTest extends CommonClassTest
 		$this->assertEquals(100, $product->price_ttc, 'A proposal must not change anything');
 
 		$actions = new AiChatActions($this->savdb, $this->savuser);
+		// The page can have another language than the AI had
+		$langs = $GLOBALS['langs'];
+		$lang = $langs->defaultlang;
+		$GLOBALS['langs'] = new Translate('', $GLOBALS['conf']);
+		$GLOBALS['langs']->setDefaultLang($lang == 'sr_RS' ? 'en_US' : 'sr_RS');
 		$result = $actions->confirm($proposal['proposal_id']);
+		$GLOBALS['langs'] = $langs;
 		$this->assertTrue($result['ok'], $result['message']);
 		$product->fetch($product->id);
 		$this->assertEquals(120, $product->price_ttc);
@@ -491,5 +497,58 @@ class AiChatToolsTest extends CommonClassTest
 		$proposal = $tools->call('propose_create_product', array('label' => 'Kaiš '.$suffix, 'price' => 990, 'price_includes_tax' => true, 'quantity' => 4, 'warehouse_id' => $warehouse->id));
 		$result = $actions->confirm($proposal['proposal_id']);
 		$this->assertTrue($result['ok'], $result['message']);
+	}
+
+	/**
+	 * Attributes and their values, without a product.
+	 *
+	 * @return void
+	 */
+	public function testAttributes()
+	{
+		$tools = $this->tools();
+		$actions = new AiChatActions($this->savdb, $this->savuser);
+		$langs = $GLOBALS['langs'];
+		$name = 'Štof '.strtr(uniqid(), '0123456789', 'ghijklmnop');
+		$values = function () use ($tools, $name) {
+			return array_column($tools->call('list_attributes', array())['rows'], 'values', 'attribute')[$name] ?? null;
+		};
+
+		$proposal = $tools->call('propose_create_attribute', array('name' => $name, 'values' => array('Pamuk', 'Koža', 'pamuk')));
+		$again = $tools->call('propose_create_attribute', array('name' => $name, 'values' => array('Lan')));
+		$this->assertNull($values(), 'A proposal must not create anything');
+		$result = $actions->confirm($proposal['proposal_id']);
+		$this->assertTrue($result['ok'], $result['message']);
+		$this->assertSame(array('Pamuk', 'Koža'), $values());
+		$this->assertFalse($actions->confirm($again['proposal_id'])['ok'], 'The attribute exists by now');
+
+		// Koza is Koža, Pamuk is there, and Pamuki looks like Pamuk
+		$proposal = $tools->call('propose_add_attribute_values', array('attribute' => dol_strtolower($name), 'values' => array('koza', 'Pamuki', 'Lan')));
+		$lines = array_column($proposal['shown_to_user']['lines'], 'new', 'label');
+		$this->assertSame('Koža', $lines[$langs->transnoentitiesnoconv('AiChatValuesSkipped')]);
+		$this->assertSame('Pamuk', $lines[$langs->transnoentitiesnoconv('AiChatSimilar')]);
+		$result = $actions->confirm($proposal['proposal_id']);
+		$this->assertTrue($result['ok'], $result['message']);
+		$this->assertSame(array('Pamuk', 'Koža', 'Pamuki', 'Lan'), $values());
+
+		// One letter more in the name of the attribute is a warning
+		$proposal = $tools->call('propose_create_attribute', array('name' => $name.'a', 'values' => array('3XL', '4XL')));
+		$lines = array_column($proposal['shown_to_user']['lines'], 'new', 'label');
+		$this->assertSame($name, $lines[$langs->transnoentitiesnoconv('AiChatSimilar')]);
+
+		foreach (array(
+			array('propose_create_attribute', array('name' => dol_strtoupper($name), 'values' => array('Lan'))),
+			array('propose_add_attribute_values', array('attribute' => $name, 'values' => array('LAN'))),
+			array('propose_add_attribute_values', array('attribute' => $name.'x', 'values' => array('Lan'))),
+			array('propose_add_attribute_values', array('attribute' => $name, 'values' => array('<b>x</b>'))),
+			array('propose_add_attribute_values', array('attribute' => $name, 'values' => array())),
+		) as $number => $call) {
+			try {
+				$tools->call($call[0], $call[1]);
+				$this->fail('Call '.$number.' must be refused');
+			} catch (AiChatException $e) {
+				$this->assertNotEmpty($e->getMessage());
+			}
+		}
 	}
 }

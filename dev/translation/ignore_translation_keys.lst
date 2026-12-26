@@ -1074,9 +1074,12 @@ MyStoreSetupPage
 # above - keys are defined in htdocs/custom/aichat/langs/*/*.lang, outside
 # this script's LANG_DIR.
 AiChat
+AiChatAddValues
 AiChatAddVariants
 AiChatAdjustStock
 AiChatAlreadyDecided
+AiChatAttribute
+AiChatAttributeCreated
 AiChatBadMessage
 AiChatBadModel
 AiChatBadRef
@@ -1084,6 +1087,7 @@ AiChatBarcodeUsed
 AiChatChange
 AiChatConnection
 AiChatConversation
+AiChatCreateAttribute
 AiChatCreateCustomer
 AiChatCreateProduct
 AiChatCreateUser
@@ -1133,6 +1137,7 @@ AiChatSend
 AiChatSessionExpired
 AiChatSetByServer
 AiChatSetup
+AiChatSimilar
 AiChatStartStock
 AiChatStartStockEach
 AiChatStartStockOthers
@@ -1151,6 +1156,9 @@ AiChatTransferStock
 AiChatUpdateProduct
 AiChatUserCreated
 AiChatUserNoRights
+AiChatValues
+AiChatValuesCreated
+AiChatValuesSkipped
 AiChatVariants
 AiChatVariantsCreated
 AiChatVariantsFollow

@@ -55,6 +55,10 @@ warehouse, so one Confirm does it all. `propose_add_variants` adds sizes or colo
 value that does not exist is created, and the card says so. Not possible when Dolibarr uses several price
 levels.
 
+`propose_create_attribute` makes a new attribute with values, and `propose_add_attribute_values` adds
+values to one, without a product. The card warns when a name differs by one letter from one that exists.
+A new value comes last, its order can be changed on the attribute page of Dolibarr.
+
 ## Add a tool
 
 - Group and add up in the tool, not in the AI. It once shortened a list of hundreds of sizes and gave a
