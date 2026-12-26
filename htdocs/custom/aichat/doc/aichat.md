@@ -18,7 +18,8 @@ browser -> Confirm -> AiChatActions::confirm (changes Dolibarr)
 - **Every tool runs as the user who chats.** Each message gets a random token that Hermes passes back
   in `chat_token`. It is stored hashed and stops working when the answer is finished.
   `AICHAT_MCP_KEY` alone gives no access to data.
-- **Only administrators with the right "use"** can open the chat for now (`aichatCanUse()`).
+- **Only administrators** can open the chat, the log and the setup page (`aichatIsAdmin()`). The rights
+  "use" and "log" are needed on top of that, and give nothing to a user who is not an administrator.
 - A price or name that changed after the proposal makes Confirm fail. The user asks again.
 - New users are created without password, permissions or administrator role.
 - *AI log* shows every proposed change and every tool call.

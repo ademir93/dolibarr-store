@@ -98,7 +98,7 @@ class modAiChat extends DolibarrModules
 
 		$r++;
 		$this->rights[$r][0] = 500502;
-		$this->rights[$r][1] = 'Read the log of what the AI read and changed';
+		$this->rights[$r][1] = 'Read the log of what the AI read and changed (administrators only)';
 		$this->rights[$r][2] = 'r';
 		$this->rights[$r][3] = 0;
 		$this->rights[$r][4] = 'log';
@@ -148,7 +148,7 @@ class modAiChat extends DolibarrModules
 			'langs'    => 'aichat@aichat',
 			'position' => 1000 + $r,
 			'enabled'  => "isModEnabled('aichat')",
-			'perms'    => '$user->hasRight("aichat", "log")',
+			'perms'    => '$user->admin && $user->hasRight("aichat", "log")',
 			'target'   => '',
 			'user'     => 0,
 		);

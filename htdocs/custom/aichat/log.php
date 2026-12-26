@@ -43,9 +43,11 @@ if (!$res) {
  * @var User $user
  */
 
+dol_include_once('/aichat/lib/aichat.lib.php');
+
 $langs->loadLangs(array('aichat@aichat', 'users'));
 
-if (!isModEnabled('aichat') || !$user->hasRight('aichat', 'log') || !empty($user->socid)) {
+if (!isModEnabled('aichat') || !aichatIsAdmin($user) || !$user->hasRight('aichat', 'log')) {
 	accessforbidden();
 }
 

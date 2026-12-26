@@ -47,15 +47,27 @@ function aichatAdminPrepareHead()
 }
 
 /**
- * Can this user chat? Administrators only for now: some data (sales of other shops for example)
- * is hidden from other users by page hooks that the tools do not go through.
+ * Is this an active administrator? No part of the module opens for anyone else, whatever rights they
+ * were given: some data (sales of other shops for example) is hidden from other users by page hooks
+ * that the tools do not go through, and the log shows that data too.
+ *
+ * @param	User	$user	User to check
+ * @return	bool
+ */
+function aichatIsAdmin($user)
+{
+	return !empty($user->id) && !empty($user->admin) && empty($user->socid) && $user->status == User::STATUS_ENABLED;
+}
+
+/**
+ * Can this user chat?
  *
  * @param	User	$user	User to check
  * @return	bool
  */
 function aichatCanUse($user)
 {
-	return !empty($user->id) && !empty($user->admin) && empty($user->socid) && $user->status == User::STATUS_ENABLED && $user->hasRight('aichat', 'use');
+	return aichatIsAdmin($user) && $user->hasRight('aichat', 'use');
 }
 
 /**

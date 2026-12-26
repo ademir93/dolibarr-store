@@ -240,4 +240,28 @@ class AiChatToolsTest extends CommonClassTest
 			$this->assertFalse(AiChatHermes::isModelId($id), $id);
 		}
 	}
+
+	/**
+	 * The module is for administrators only, also when somebody else was given its rights.
+	 *
+	 * @return void
+	 */
+	public function testAdministratorsOnly()
+	{
+		$who = new User($this->savdb);
+		$who->id = 1;
+		$who->status = User::STATUS_ENABLED;
+		$who->rights = new stdClass();
+		$who->rights->aichat = new stdClass();
+		$who->rights->aichat->use = 1;
+		$who->rights->aichat->log = 1;
+
+		$who->admin = 0;
+		$this->assertFalse(aichatIsAdmin($who));
+		$this->assertFalse(aichatCanUse($who));
+		$who->admin = 1;
+		$this->assertTrue(aichatCanUse($who));
+		$who->status = User::STATUS_DISABLED;
+		$this->assertFalse(aichatIsAdmin($who), 'A disabled administrator');
+	}
 }
