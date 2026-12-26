@@ -1070,6 +1070,81 @@ MyStoreRefundTitle
 MyStoreRefundUnitPrice
 MyStoreSetupPage
 
+# htdocs/custom/aichat/ (AiChat module): same cause as the MyStore block
+# above - keys are defined in htdocs/custom/aichat/langs/*/*.lang, outside
+# this script's LANG_DIR.
+AiChatAdjustStock
+AiChatAlreadyDecided
+AiChatBadMessage
+AiChatBadRef
+AiChatBarcodeUsed
+AiChatChange
+AiChatConnection
+AiChatConversation
+AiChatCreateCustomer
+AiChatCreateProduct
+AiChatCreateUser
+AiChatCustomerCreated
+AiChatDataChanged
+AiChatDone
+AiChatEmptyAnswer
+AiChatExample1
+AiChatExample2
+AiChatExample3
+AiChatExample4
+AiChatFailed
+AiChatHermesError
+AiChatHermesUrl
+AiChatInstructions
+AiChatInstructionsHelp
+AiChatKeyMissing
+AiChatKeySaved
+AiChatKeyTooShort
+AiChatKnowledge
+AiChatLog
+AiChatLogChanges
+AiChatLogTools
+AiChatNew
+AiChatNotEnoughStock
+AiChatNotFound
+AiChatNotes
+AiChatNotesHelp
+AiChatOnSale
+AiChatPlaceholder
+AiChatPriceWithTax
+AiChatPriceWithoutTax
+AiChatProductCreated
+AiChatProductUpdated
+AiChatQueuedForWebshop
+AiChatReason
+AiChatRejected
+AiChatRemember
+AiChatRemembered
+AiChatRunLost
+AiChatRunning
+AiChatSend
+AiChatSessionExpired
+AiChatSetByServer
+AiChatSetup
+AiChatStillAnswering
+AiChatStockAdjusted
+AiChatStockTransferred
+AiChatStockTransferredWebshop
+AiChatStop
+AiChatStopped
+AiChatTest
+AiChatTestOk
+AiChatTransferLabel
+AiChatTransferStock
+AiChatUpdateProduct
+AiChatUserCreated
+AiChatUserNoRights
+AiChatVariants
+AiChatVariantsFollow
+AiChatWaiting
+AiChatWelcome
+AiChatWelcomeHelp
+
 # htdocs/custom/nopcommerce/ (NopCommerce module): same cause as the
 # MyStore block above - keys are defined and correct in
 # htdocs/custom/nopcommerce/langs/*/*.lang, but that directory is outside

@@ -1,0 +1,33 @@
+# Hermes Agent for the AiChat module (htdocs/custom/aichat).
+# Mounted read-only as /etc/hermes, which wins over the settings Hermes keeps in its own volume.
+# Values in ${} come from the environment set in docker-compose.yml. No secrets in this file.
+
+model:
+  provider: ${AICHAT_MODEL_PROVIDER}
+  default: ${AICHAT_MODEL}
+
+mcp_servers:
+  dolibarr:
+    url: http://app/custom/aichat/mcp.php
+    headers:
+      Authorization: "Bearer ${AICHAT_MCP_KEY}"
+
+# The chat gets the Dolibarr tools only: no terminal, files, browser or web.
+platform_toolsets:
+  api_server:
+    - dolibarr
+
+# Without this the model has to search for each tool before it can use it.
+tools:
+  tool_search:
+    enabled: "off"
+
+# What the AI has to remember is kept in Dolibarr, where it can be read and deleted.
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+
+# Hermes tells the model by default that this channel cannot show Markdown. The chat page can.
+platform_hints:
+  api_server:
+    replace: Your answers are shown on a chat page that renders Markdown tables, lists, headings and bold text.

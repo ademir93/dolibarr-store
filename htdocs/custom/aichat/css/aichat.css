@@ -1,0 +1,75 @@
+/* Chat page of the AiChat module */
+
+#aichat {
+	--aichat-line: rgba(128, 128, 128, 0.3);
+	--aichat-soft: rgba(128, 128, 128, 0.09);
+	--aichat-accent: rgb(46, 92, 138);
+	display: grid;
+	grid-template-columns: 230px minmax(0, 1fr);
+	gap: 16px;
+	height: calc(100vh - 110px);
+	min-height: 420px;
+}
+#aichat [hidden] { display: none !important; }
+#aichat button { font-family: inherit; }
+
+.aichat-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--aichat-line); padding-right: 12px; }
+.aichat-side .aichat-new { margin: 0 0 10px; }
+.aichat-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.aichat-list li { display: flex; border-radius: 6px; }
+.aichat-list li:hover, .aichat-list li.aichat-current { background: var(--aichat-soft); }
+.aichat-list button { background: none; border: 0; color: inherit; cursor: pointer; font-size: 1em; }
+.aichat-open { flex: 1; min-width: 0; padding: 9px 8px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aichat-remove { padding: 0 10px; opacity: 0.45; }
+.aichat-remove:hover, .aichat-remove:focus { opacity: 1; }
+
+.aichat-main { display: flex; flex-direction: column; min-height: 0; }
+.aichat-messages { flex: 1; overflow-y: auto; padding: 4px 8px 16px 0; }
+.aichat-message { max-width: 860px; margin: 0 0 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.aichat-user { width: fit-content; max-width: 75%; margin-left: auto; padding: 9px 14px; border-radius: 14px; background: var(--aichat-soft); white-space: pre-wrap; }
+.aichat-error { padding: 9px 14px; border-left: 3px solid rgb(190, 60, 50); background: rgba(190, 60, 50, 0.08); }
+.aichat-message p { margin: 0 0 9px; }
+.aichat-message h3 { margin: 14px 0 6px; font-size: 1.1em; }
+.aichat-message ul, .aichat-message ol { margin: 0 0 9px; padding-left: 24px; }
+.aichat-message pre { padding: 10px; overflow-x: auto; background: var(--aichat-soft); border-radius: 6px; }
+
+.aichat-table { margin: 0 0 12px; }
+.aichat-scroll { overflow-x: auto; }
+.aichat-table table { margin: 0; width: auto; min-width: 50%; overflow-wrap: normal; }
+.aichat-table th, .aichat-table td { padding: 6px 12px !important; }
+.aichat-table th { text-align: left; }
+.aichat-link { background: none; border: 0; padding: 6px 0; color: var(--aichat-accent); cursor: pointer; font-size: 0.92em; }
+
+.aichat-action { max-width: 560px; margin: 0 0 14px; padding: 14px 16px; border: 1px solid var(--aichat-line); border-radius: 8px; }
+.aichat-action-proposed { border-color: var(--aichat-accent); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.1); }
+.aichat-action-title { font-weight: bold; margin-bottom: 8px; }
+.aichat-action dl { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 5px 14px; margin: 0; }
+.aichat-action dt { opacity: 0.7; }
+.aichat-action dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.aichat-action del { opacity: 0.6; }
+.aichat-action-buttons { margin-top: 12px; }
+.aichat-action-buttons .button { margin-left: 0; }
+.aichat-action-state { margin-top: 10px; }
+.aichat-action-done .aichat-action-state { color: rgb(35, 120, 60); }
+.aichat-action-failed .aichat-action-state { color: rgb(190, 60, 50); }
+
+.aichat-progress { display: flex; align-items: center; gap: 10px; opacity: 0.75; }
+.aichat-dots { width: 14px; height: 14px; border: 2px solid var(--aichat-line); border-top-color: var(--aichat-accent); border-radius: 50%; animation: aichat-turn 0.9s linear infinite; }
+@keyframes aichat-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .aichat-dots { animation: none; } }
+
+.aichat-welcome { max-width: 640px; margin: 8vh auto 0; }
+.aichat-example { display: block; width: 100%; margin: 8px 0; padding: 11px 14px; text-align: left; font-size: 1em; color: inherit; background: none; border: 1px solid var(--aichat-line); border-radius: 8px; cursor: pointer; }
+.aichat-example:hover { background: var(--aichat-soft); }
+
+.aichat-form { display: flex; align-items: flex-end; gap: 8px; padding-top: 10px; border-top: 1px solid var(--aichat-line); }
+.aichat-form textarea { flex: 1; min-width: 0; resize: vertical; padding: 10px; border: 1px solid var(--aichat-line); border-radius: 8px; }
+.aichat-form .button { margin: 0; }
+
+@media (max-width: 767px) {
+	#aichat { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
+	.aichat-side { border-right: 0; padding-right: 0; }
+	.aichat-list { max-height: 90px; }
+	.aichat-user { max-width: 90%; }
+	.aichat-welcome { margin-top: 0; }
+}

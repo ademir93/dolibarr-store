@@ -49,12 +49,14 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
 
-      - name: Copy compose file to server
+      - name: Copy compose file and Hermes config to server
         run: |
           ssh -i ~/.ssh/deploy_key "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-            'mkdir -p /opt/dolibarr'
+            'mkdir -p /opt/dolibarr/hermes'
           scp -i ~/.ssh/deploy_key deploy/docker-compose.yml \
             "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/dolibarr/docker-compose.yml"
+          scp -i ~/.ssh/deploy_key deploy/hermes/config.yaml \
+            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/dolibarr/hermes/config.yaml"
 
       - name: Deploy
         run: |

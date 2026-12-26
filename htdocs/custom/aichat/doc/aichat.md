@@ -1,0 +1,55 @@
+# AiChat module
+
+A chat page in Dolibarr. The answers come from a Hermes Agent container, which uses the model
+(Claude or ChatGPT) and calls the tools of this module.
+
+```
+browser -> ajax/chat.php -> Hermes /v1/runs -> model
+                               |
+                               +-> mcp.php -> AiChatTools (reads)
+                                           -> AiChatActions::propose (stores a proposal)
+browser -> Confirm -> AiChatActions::confirm (changes Dolibarr)
+```
+
+## Rules
+
+- **The AI cannot change anything.** Its `propose_` tools store a row in `llx_aichat_action`. Only
+  the Confirm button of the same user runs it, once, within its time limit, with that user's own rights.
+- **Every tool runs as the user who chats.** Each message gets a random token that Hermes passes back
+  in `chat_token`. It is stored hashed and stops working when the answer is finished.
+  `AICHAT_MCP_KEY` alone gives no access to data.
+- **Only administrators with the right "use"** can open the chat for now (`aichatCanUse()`).
+- A price or name that changed after the proposal makes Confirm fail. The user asks again.
+- New users are created without password, permissions or administrator role.
+- *AI log* shows every proposed change and every tool call.
+
+## What the AI knows
+
+1. Fixed rules (`AiChatConversation::buildInstructions()`).
+2. The instructions on the setup page: about the shop, the client's requests, what to focus on.
+3. Notes saved from chats with "remember that ...". They can be deleted on the setup page.
+4. nopCommerce: `nopcommerce_guide` reads the documents in `nopcommerce/doc`, the other
+   `nopcommerce_` tools read the state of the sync. Shopify is not included.
+
+Data that the tools return is sent to the model provider. That includes customer names and
+contact details when the question needs them.
+
+## Add a tool
+
+- Read: add it to `AiChatTools::definitions()` and write the method, `my_tool` becomes `myTool()`.
+  Check the rights with `need()`.
+- Change: add `propose_my_change` to `AiChatActions::definitions()`, with a case in `prepare()`
+  (check, and describe for the user) and in `execute()`.
+
+## Install
+
+See "AI chat" in [deploy/README.md](../../../../deploy/README.md). Environment variables win over
+the values on the setup page.
+
+## Tests
+
+```bash
+./vendor/bin/phpunit --no-configuration htdocs/custom/aichat/test/AiChatToolsTest.php
+```
+
+They run against the configured database and roll back, like the tests of the nopCommerce module.
