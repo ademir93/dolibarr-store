@@ -59,6 +59,14 @@ levels.
 values to one, without a product. The card warns when a name differs by one letter from one that exists.
 A new value comes last, its order can be changed on the attribute page of Dolibarr.
 
+## Moving stock
+
+`propose_transfer_stock` moves up to 200 products or sizes between two warehouses with one Confirm. An
+article without a quantity stands for all the stock of its variants in the source warehouse. The quantities
+are fixed when the card is made, and Confirm is refused when there is no longer enough. It all moves, or
+nothing does. From the nopCommerce source warehouse to the webshop warehouse, every size is also queued as
+a transfer for the webshop, like on the native transfer page.
+
 ## Add a tool
 
 - Group and add up in the tool, not in the AI. It once shortened a list of hundreds of sizes and gave a

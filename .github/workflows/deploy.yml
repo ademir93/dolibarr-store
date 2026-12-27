@@ -71,6 +71,10 @@ jobs:
           export DOLIBARR_IMAGE="ghcr.io/${{ github.repository }}:${{ github.sha }}"
           docker compose pull --quiet
           docker compose up -d --remove-orphans --renew-anon-volumes
+          # Hermes reads the tools of the AI chat module when it starts
+          if docker compose ps --services | grep -x hermes >/dev/null; then
+            docker compose restart hermes
+          fi
           docker image prune -f >/dev/null
           docker compose ps
           EOF

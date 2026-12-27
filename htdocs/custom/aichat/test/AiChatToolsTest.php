@@ -551,4 +551,101 @@ class AiChatToolsTest extends CommonClassTest
 			}
 		}
 	}
+
+	/**
+	 * Several sizes move between warehouses with one Confirm, or none of them.
+	 *
+	 * @return void
+	 */
+	public function testTransferOfManyProducts()
+	{
+		global $conf;
+		$tools = $this->tools();
+		$db = $this->savdb;
+		$actions = new AiChatActions($db, $this->savuser);
+		$suffix = strtoupper(substr(uniqid(), -6));
+
+		$ids = array();
+		foreach (array('A', 'B') as $name) {
+			$warehouse = new Entrepot($db);
+			$warehouse->label = 'AICHAT-'.$name.$suffix;
+			$warehouse->statut = 1;
+			$ids[$name] = $warehouse->create($this->savuser);
+			$this->assertGreaterThan(0, $ids[$name], (string) $warehouse->error);
+		}
+		$stock = function ($productid) use ($db, $ids) {
+			$list = array();
+			foreach ($ids as $name => $id) {
+				$obj = $db->fetch_object($db->query("SELECT reel FROM ".$db->prefix()."product_stock WHERE fk_product = ".((int) $productid)." AND fk_entrepot = ".((int) $id)));
+				$list[$name] = $obj ? (float) $obj->reel : 0.0;
+			}
+			return $list;
+		};
+
+		$attribute = 'Broj '.strtr($suffix, '0123456789', 'GHIJKLMNOP');
+		$result = $actions->confirm($tools->call('propose_create_attribute', array('name' => $attribute, 'values' => array('38', '40', '42')))['proposal_id']);
+		$this->assertTrue($result['ok'], $result['message']);
+		$result = $actions->confirm($tools->call('propose_create_product', array(
+			'ref' => 'AICHAT-T'.$suffix, 'label' => 'Patike', 'price' => 100, 'price_includes_tax' => true, 'warehouse_id' => $ids['A'],
+			'variants' => array(array('attribute' => $attribute, 'values' => array('38', '40', '42'))),
+			'exceptions' => array(array('values' => array('38'), 'quantity' => 4), array('values' => array('40'), 'quantity' => 6)),
+		))['proposal_id']);
+		$this->assertTrue($result['ok'], $result['message']);
+		$article = new Product($db);
+		$article->fetch(0, 'AICHAT-T'.$suffix);
+		$sizes = array_column($tools->call('get_product', array('product_id' => $article->id))['variants'], 'product_id');
+		$simple = $this->product(50);
+		$simple->correct_stock($this->savuser, $ids['A'], 10, 0, 'Test');
+		$pair = array('from_warehouse_id' => $ids['A'], 'to_warehouse_id' => $ids['B']);
+
+		// Two quantities, then the rest of the article together with a part of another product
+		$proposal = $tools->call('propose_transfer_stock', $pair + array('products' => array(array('product_id' => $sizes[0], 'quantity' => 1), array('product_id' => $sizes[1], 'quantity' => 2))));
+		$this->assertSame(array('A' => 4.0, 'B' => 0.0), $stock($sizes[0]), 'A proposal must not move anything');
+		$result = $actions->confirm($proposal['proposal_id']);
+		$this->assertTrue($result['ok'], $result['message']);
+		$this->assertSame(array('A' => 3.0, 'B' => 1.0), $stock($sizes[0]));
+		$this->assertSame(array('A' => 4.0, 'B' => 2.0), $stock($sizes[1]));
+
+		$proposal = $tools->call('propose_transfer_stock', $pair + array('products' => array(array('product_id' => $article->id), array('product_id' => $simple->id, 'quantity' => 3))));
+		$second = $tools->call('propose_transfer_stock', $pair + array('products' => array(array('product_id' => $simple->id, 'quantity' => 3), array('product_id' => $sizes[0]))));
+		// Going to the webshop, each size is queued for it
+		$webshop = isModEnabled('nopcommerce');
+		$count = function () use ($db) {
+			return (int) $db->fetch_object($db->query("SELECT COUNT(*) as nb FROM ".$db->prefix()."nopcommerce_transfer"))->nb;
+		};
+		if ($webshop) {
+			$conf->global->NOPCOMMERCE_SOURCE_WAREHOUSE_ID = $ids['A'];
+			$conf->global->NOPCOMMERCE_WEBSHOP_WAREHOUSE_ID = $ids['B'];
+			$before = $count();
+		}
+		$result = $actions->confirm($proposal['proposal_id']);
+		$this->assertTrue($result['ok'], $result['message']);
+		if ($webshop) {
+			$this->assertSame($before + 3, $count());
+		}
+		$this->assertSame(array('A' => 0.0, 'B' => 4.0), $stock($sizes[0]));
+		$this->assertSame(array('A' => 0.0, 'B' => 6.0), $stock($sizes[1]));
+		$this->assertSame(array('A' => 0.0, 'B' => 0.0), $stock($sizes[2]));
+		$this->assertSame(array('A' => 7.0, 'B' => 3.0), $stock($simple->id));
+
+		// The size is gone by now, so the other product of that card stays too
+		$this->assertFalse($actions->confirm($second['proposal_id'])['ok']);
+		$this->assertSame(array('A' => 7.0, 'B' => 3.0), $stock($simple->id));
+
+		foreach (array(
+			array(array('product_id' => $simple->id, 'quantity' => 8)),
+			array(array('product_id' => $simple->id, 'quantity' => 0)),
+			array(array('product_id' => $simple->id, 'quantity' => 1), array('product_id' => $simple->id, 'quantity' => 1)),
+			array(array('product_id' => $article->id, 'quantity' => 1)),
+			array(array('product_id' => $article->id)),
+			array(),
+		) as $number => $products) {
+			try {
+				$tools->call('propose_transfer_stock', $pair + array('products' => $products));
+				$this->fail('Transfer '.$number.' must be refused');
+			} catch (AiChatException $e) {
+				$this->assertNotEmpty($e->getMessage());
+			}
+		}
+	}
 }
