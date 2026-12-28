@@ -179,7 +179,7 @@ class modNopCommerce extends DolibarrModules
 		$this->menu[$r++] = array(
 			'fk_menu'  => 'fk_mainmenu=products',
 			'type'     => 'left',
-			'titre'    => 'NopCommerceTransfers',
+			'titre'    => 'NopCommerceMenu',
 			'prefix'   => img_picto('', $this->picto, 'class="pictofixedwidth valignmiddle"'),
 			'mainmenu' => 'products',
 			'leftmenu' => 'nopcommerce',
@@ -191,6 +191,29 @@ class modNopCommerce extends DolibarrModules
 			'target'   => '',
 			'user'     => 2,
 		);
+
+		// Pages that read the webshop live
+		$pages = array(
+			'orders'   => array('NopCommerceShopOrdersMenu', '$user->hasRight("nopcommerce", "read")'),
+			'products' => array('NopCommerceShopProductsMenu', '$user->hasRight("nopcommerce", "read") && $user->hasRight("produit", "lire") && $user->hasRight("stock", "lire")'),
+			'sales'    => array('NopCommerceShopSalesMenu', '$user->hasRight("nopcommerce", "read")'),
+		);
+		foreach ($pages as $name => $page) {
+			$this->menu[$r++] = array(
+				'fk_menu'  => 'fk_mainmenu=products,fk_leftmenu=nopcommerce',
+				'type'     => 'left',
+				'titre'    => $page[0],
+				'mainmenu' => 'products',
+				'leftmenu' => 'nopcommerce_'.$name,
+				'url'      => '/nopcommerce/shop_'.$name.'.php',
+				'langs'    => 'nopcommerce@nopcommerce',
+				'position' => 1000 + $r,
+				'enabled'  => "isModEnabled('nopcommerce')",
+				'perms'    => $page[1],
+				'target'   => '',
+				'user'     => 2,
+			);
+		}
 
 		// There is no "new transfer" entry on purpose. Products are never queued for sync by
 		// hand: they are captured from the native stock transfer page when the warehouse pair

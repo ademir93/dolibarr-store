@@ -86,6 +86,9 @@ class AiChatTools
 			array('nopcommerce_transfers', 'List the product transfers to the webshop, latest first, with errors reported by nopCommerce.', array('status' => array('type' => 'string', 'enum' => array('pending', 'synced', 'failed', 'draft', 'canceled')), 'limit' => $limit), array()),
 			array('nopcommerce_orders', 'List products sold on the webshop as reported by nopCommerce, latest first, with quantities returned.', array('order_id' => $int + array('description' => 'nopCommerce order id'), 'from' => $from, 'to' => $to, 'limit' => $limit), array()),
 			array('nopcommerce_readiness', 'Find products whose webshop sale would fail: no nopCommerce id, shared ids, no stock.', array(), array()),
+			array('nopcommerce_shop_orders', 'Read orders live from the webshop, latest first, paid or not, with products and sizes. It never has the names or contacts of customers.', array('from' => $from, 'to' => $to, 'status' => array('type' => 'string', 'enum' => array('Pending', 'Processing', 'Complete', 'Cancelled')), 'payment_status' => array('type' => 'string', 'enum' => array('Pending', 'Authorized', 'Paid', 'PartiallyRefunded', 'Refunded', 'Voided')), 'order_id' => $int + array('description' => 'nopCommerce order id'), 'page' => $int + array('description' => 'Next orders, from 1'), 'limit' => $limit), array()),
+			array('nopcommerce_shop_sales', 'Sales of the webshop only, live: paid orders minus returns. Use it for webshop turnover and best sellers. sales_report has the invoices in Dolibarr instead, such as POS sales. Do not add the two together unless the user asks.', array('from' => $from, 'to' => $to, 'group_by' => array('type' => 'string', 'enum' => array('day', 'month', 'product')), 'limit' => $limit), array('from', 'to', 'group_by')),
+			array('nopcommerce_shop_stock', 'Stock of the webshop, live, next to the stock in Dolibarr, for each product and size. difference is webshop minus the webshop warehouse in Dolibarr. An unpaid order, or a transfer or sale that is still waiting to synchronize, also makes a difference.', array('search' => $text + array('description' => 'Words of the product name or reference'), 'only_differences' => array('type' => 'boolean', 'description' => 'Only products where the two differ'), 'limit' => $limit), array()),
 		);
 
 		foreach (AiChatActions::definitions() as $definition) {
@@ -1006,5 +1009,120 @@ class AiChatTools
 		}
 
 		return $report;
+	}
+
+	/**
+	 * @return	NopCommerceShop
+	 * @throws	AiChatException
+	 */
+	private function shop()
+	{
+		$this->needNopCommerce();
+		dol_include_once('/nopcommerce/class/nopcommerceshop.class.php');
+
+		return new NopCommerceShop($this->db);
+	}
+
+	/**
+	 * @param	array<string,mixed>	$args	Arguments
+	 * @return	array<string,mixed>
+	 * @throws	AiChatException
+	 */
+	private function nopcommerceShopOrders(array $args)
+	{
+		$shop = $this->shop();
+		$this->periodSql('d', $args);	// Checks the dates
+
+		$args['limit'] = isset($args['limit']) ? min(max($args['limit'], 1), self::MAX_ROWS) : 50;
+		$args['page'] = isset($args['page']) ? max($args['page'], 1) : 1;
+		$answer = $shop->orders($args);
+		if ($answer === false) {
+			throw new AiChatException($shop->error);
+		}
+
+		foreach ($answer['orders'] as &$order) {
+			foreach ($order['items'] as &$item) {
+				$item['size'] = NopCommerceShop::describe($item['attributes']);
+				unset($item['attributes']);
+			}
+			unset($item);
+		}
+		unset($order);
+
+		return $answer + array('more_rows_exist' => $args['page'] * $args['limit'] < $answer['total']);
+	}
+
+	/**
+	 * @param	array<string,mixed>	$args	Arguments
+	 * @return	array<string,mixed>
+	 * @throws	AiChatException
+	 */
+	private function nopcommerceShopSales(array $args)
+	{
+		$shop = $this->shop();
+		$this->periodSql('d', $args);	// Checks the dates
+
+		$answer = $shop->sales(array('from' => $args['from'], 'to' => $args['to'], 'group_by' => $args['group_by']));
+		if ($answer === false) {
+			throw new AiChatException($shop->error);
+		}
+
+		$rows = array();
+		foreach ($args['group_by'] == 'product' ? $answer['products'] : $answer['periods'] as $row) {
+			$figures = $row['figures'];
+			unset($row['figures']);
+			if (isset($row['sizes'])) {
+				$sizes = array();
+				foreach ($row['sizes'] as $size) {
+					$sizes[] = array('size' => NopCommerceShop::describe($size['attributes']), 'quantity' => $size['quantity'], 'net_amount' => $size['net_amount']);
+				}
+				unset($row['sizes']);
+				$figures['sizes'] = $sizes;
+			}
+			$rows[] = $row + $figures;
+		}
+		// A year has 366 days, so the rows by day are not cut at the usual 50
+		$limit = isset($args['limit']) ? min(max($args['limit'], 1), self::MAX_ROWS) : ($args['group_by'] == 'product' ? 50 : 400);
+
+		return array(
+			'currency' => $answer['currency'],
+			'amounts' => 'with tax',
+			'totals_of_period' => $answer['totals'],
+			'rows' => array_slice($rows, 0, $limit),
+			'more_rows_exist' => count($rows) > $limit,
+		);
+	}
+
+	/**
+	 * @param	array<string,mixed>	$args	Arguments
+	 * @return	array<string,mixed>
+	 * @throws	AiChatException
+	 */
+	private function nopcommerceShopStock(array $args)
+	{
+		$this->need('produit', 'lire');
+		$this->need('stock', 'lire');
+
+		$shop = $this->shop();
+		$answer = $shop->stock();
+		if ($answer === false) {
+			throw new AiChatException($shop->error);
+		}
+
+		$rows = NopCommerceShop::filterStock($answer['rows'], isset($args['search']) ? $args['search'] : '', !empty($args['only_differences']));
+		$totals = array('products' => count($rows), 'shop_units' => 0, 'dolibarr_webshop_units' => 0, 'products_that_differ' => 0);
+		foreach ($rows as $row) {
+			$totals['shop_units'] += (int) $row['shop_quantity'];
+			$totals['dolibarr_webshop_units'] += (float) $row['dolibarr_webshop_quantity'];
+			$totals['products_that_differ'] += ($row['differs'] ? 1 : 0);
+		}
+		$limit = isset($args['limit']) ? min(max($args['limit'], 1), self::MAX_ROWS) : 50;
+
+		return array(
+			'totals' => $totals,
+			'rows' => array_slice($rows, 0, $limit),
+			'more_rows_exist' => count($rows) > $limit,
+			'all_products_read' => $answer['complete'],
+		);
 	}
 }

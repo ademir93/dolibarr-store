@@ -31,6 +31,9 @@ browser -> Confirm -> AiChatActions::confirm (changes Dolibarr)
 3. Notes saved from chats with "remember that ...". They can be deleted on the setup page.
 4. nopCommerce: `nopcommerce_guide` reads the documents in `nopcommerce/doc`, the other
    `nopcommerce_` tools read the state of the sync. Shopify is not included.
+5. The webshop itself: the `nopcommerce_shop_` tools read orders, sales and stock live, through
+   `NopCommerceShop` in the nopCommerce module, which holds the address and the key. The AI never sees
+   the key, and the webshop sends no customer names or contacts.
 
 Data that the tools return is sent to the model provider. That includes customer names and
 contact details when the question needs them.

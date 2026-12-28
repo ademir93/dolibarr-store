@@ -111,6 +111,9 @@ class AiChatToolsTest extends CommonClassTest
 			if (strpos($name, 'nopcommerce_') === 0 && !isModEnabled('nopcommerce')) {
 				continue;
 			}
+			if (strpos($name, 'nopcommerce_shop_') === 0) {
+				continue;	// These call the webshop, see NopCommerceShopTest
+			}
 			$this->assertIsArray($tools->call($name, isset($needed[$name]) ? $needed[$name] : array()), $name);
 		}
 		foreach (array('day', 'month', 'customer', 'pos_terminal', 'payment_method') as $group) {

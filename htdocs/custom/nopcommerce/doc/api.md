@@ -1,6 +1,7 @@
 # nopCommerce sync API (Dolibarr side)
 
-Dolibarr never calls the webshop. The nopCommerce plugin polls these endpoints, records
+The webshop starts every call of the sync. Dolibarr only calls the webshop to read reports, see
+"Reports from the webshop". The nopCommerce plugin polls these endpoints, records
 the products on its own side, then reports the result back. Stock moves in Dolibarr only
 when that report says success.
 
@@ -420,6 +421,43 @@ An order recorded before this endpoint existed has `qty = 0` on its item rows (t
 quantity was never captured), so a reversal against it correctly finds nothing
 outstanding rather than guessing a quantity — see
 [`sql/llx_nop_order_complete_items_qty.sql`](../sql/llx_nop_order_complete_items_qty.sql).
+
+## Reports from the webshop
+
+The other direction: Dolibarr reads orders, sales and stock from the webshop, for the
+pages under the menu NopCommerce (`shop_orders.php`, `shop_products.php`, `shop_sales.php`) and for the AI
+chat. The nopCommerce plugin (4.90.4 or newer) answers. The pages are for users with the right to read the
+sync, Products also needs the rights to read products and stock. The AI chat is for admins. Nothing can be changed this way, and the answers hold no
+customer names, contacts, addresses, IP addresses or notes.
+
+Dolibarr stores menu entries when a module is enabled. On an instance that had the module before, disable and enable
+it once in Home > Setup > Modules. The tables and the settings are kept.
+
+Set the address of the webshop and the reports key on the setup page. The key is made on the
+configuration page of the plugin in nopCommerce and sent in the header `X-Reports-Key`. The address has to
+be https, except on the same machine or network.
+
+| Address in the webshop | Parameters | Answer |
+|---|---|---|
+| `GET /dolibarr/reports/orders` | `from`, `to`, `status`, `payment_status`, `order_id`, `page`, `limit` (200 at most) | `total` and `orders`, latest first, with their products and sizes |
+| `GET /dolibarr/reports/sales` | `from` and `to` (required), `group_by` = `day`, `month` or `product` | `totals`, and `periods` or `products` |
+| `GET /dolibarr/reports/stock` | `page`, `limit` (200 at most) | `total` and `products`, with the stock of every size |
+
+Days are written 2026-12-28, in the time zone of the webshop. Errors are `{"error": "..."}` with 400 for a
+wrong parameter and 401 for a wrong key.
+
+**Sales** are orders that were paid, by the day of payment, minus returns:
+
+- An order that was refunded in full, or cancelled after payment, counts as returned completely.
+- A return request counts when its status is *Items refunded*, with its returned quantity.
+- A refund and a return request of one order usually describe the same goods, so only the larger amount is
+  subtracted.
+- A return is subtracted on the day the order was paid, not on the day the goods came back.
+- Rows by product hold the amounts of the order lines. Shipping, discounts on the whole order, and refunds
+  without a return request are only in the totals and in the rows by day and month.
+
+**Stock** is put next to the stock in Dolibarr by `NopCommerceShop::stock()`. Quantities differ for a while
+when an order is not paid yet, or a transfer or a sale is still waiting to be synchronized.
 
 ## Known limitation: the sync is one-directional
 

@@ -88,3 +88,104 @@ function nopcommerceIsoDate($timestamp)
 
 	return gmdate('Y-m-d\TH:i:s', (int) $timestamp).'+00:00';
 }
+
+/**
+ * Read a date of a filter form as the webshop wants it.
+ *
+ * @param	string	$prefix	Name given to Form::selectDate()
+ * @return	string			Date such as 2026-12-28, empty when no valid date was sent
+ */
+function nopcommerceShopDate($prefix)
+{
+	$year = GETPOSTINT($prefix.'year');
+	$month = GETPOSTINT($prefix.'month');
+	$day = GETPOSTINT($prefix.'day');
+
+	return $year > 0 && checkdate($month, $day, $year) ? sprintf('%04d-%02d-%02d', $year, $month, $day) : '';
+}
+
+/**
+ * Parameters of the address that keep a date of a filter form.
+ *
+ * @param	string	$prefix	Name given to Form::selectDate()
+ * @param	string	$date	Date such as 2026-12-28, or empty
+ * @return	string
+ */
+function nopcommerceShopDateParam($prefix, $date)
+{
+	if ($date === '') {
+		return '';
+	}
+	list($year, $month, $day) = array_map('intval', explode('-', $date));
+
+	return '&'.$prefix.'year='.$year.'&'.$prefix.'month='.$month.'&'.$prefix.'day='.$day;
+}
+
+/**
+ * Input of a date of a filter form.
+ *
+ * @param	Form	$form			Form
+ * @param	string	$prefix			Name of the fields
+ * @param	string	$date			Date such as 2026-12-28, or empty
+ * @param	string	$placeholder	Text shown in the empty field
+ * @return	string
+ */
+function nopcommerceShopDateInput($form, $prefix, $date, $placeholder)
+{
+	return $form->selectDate($date !== '' ? dol_stringtotime($date, 0) : -1, $prefix, 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $placeholder, 'tzserver');
+}
+
+/**
+ * Show a day or a time of the webshop in the format of the user. It stays in the time zone of the webshop.
+ *
+ * @param	string|null	$text	Such as 2026-12-28 12:39, 2026-12-28 or 2026-12
+ * @return	string
+ */
+function nopcommerceShopShowDate($text)
+{
+	if (preg_match('/^(\d{4})-(\d\d)$/', (string) $text, $reg)) {
+		return $reg[2].'/'.$reg[1];
+	}
+	if (!preg_match('/^(\d{4})-(\d\d)-(\d\d)(?: (\d\d):(\d\d))?/', (string) $text, $reg)) {
+		return '';
+	}
+	$hastime = isset($reg[4]);
+	$time = dol_mktime($hastime ? (int) $reg[4] : 0, $hastime ? (int) $reg[5] : 0, 0, (int) $reg[2], (int) $reg[3], (int) $reg[1], 'gmt');
+
+	return dol_print_date($time, $hastime ? 'dayhour' : 'day', 'gmt');
+}
+
+/**
+ * Name of a status of the webshop in the language of the user.
+ *
+ * @param	string	$kind	Order, Payment or Shipping
+ * @param	string	$status	Status sent by the webshop
+ * @return	string			The status itself when it has no translation
+ */
+function nopcommerceShopStatus($kind, $status)
+{
+	global $langs;
+
+	$key = 'NopCommerceShop'.$kind.$status;
+	$label = $langs->trans($key);
+
+	return $label === $key ? $status : $label;
+}
+
+/**
+ * Message shown instead of the table when the webshop could not be read.
+ *
+ * @param	NopCommerceShop	$shop	Shop after a failed call
+ * @return	string					HTML
+ */
+function nopcommerceShopError($shop)
+{
+	global $langs, $user;
+
+	$html = $langs->trans('NopCommerceShopNotRead').'<br>'.dol_escape_htmltag($shop->error);
+	if ($user->admin) {
+		$html .= '<br><a href="'.dol_buildpath('/nopcommerce/admin/setup.php', 1).'">'.$langs->trans('NopCommerceSetup').'</a>';
+	}
+
+	return '<div class="error">'.$html.'</div>';
+}

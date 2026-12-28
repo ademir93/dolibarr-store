@@ -19,7 +19,9 @@
 		'/compta/facture/list.php',
 		'/commande/list.php',
 		'/custom/nopcommerce/transfer_list.php',
-		'/custom/nopcommerce/order_completed_list.php'
+		'/custom/nopcommerce/order_completed_list.php',
+		'/custom/nopcommerce/shop_orders.php',
+		'/custom/nopcommerce/shop_products.php'
 	];
 
 	var TEXTS = {
