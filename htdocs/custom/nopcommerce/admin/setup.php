@@ -60,6 +60,7 @@ require_once DOL_DOCUMENT_ROOT."/product/class/html.formproduct.class.php";
 require_once '../lib/nopcommerce.lib.php';
 require_once '../class/nopcommerceschema.class.php';
 require_once '../class/nopcommercereadiness.class.php';
+require_once '../class/nopcommerceshop.class.php';
 
 /**
  * @var Conf $conf
@@ -128,6 +129,59 @@ if ($action == 'update') {
 }
 
 
+if ($action == 'updateshop') {
+	$error = 0;
+
+	$url = rtrim(trim((string) GETPOST('NOPCOMMERCE_SHOP_URL', 'alphanohtml')), '/');
+	if ($url !== '' && !NopCommerceShop::isUrlAccepted($url)) {
+		setEventMessages($langs->trans("NopCommerceShopUrlRefused"), null, 'errors');
+		$error++;
+	}
+	$values = array('NOPCOMMERCE_SHOP_URL' => $url);
+
+	$key = trim((string) GETPOST('NOPCOMMERCE_SHOP_KEY', 'password'));
+	if ($key !== '') {	// An empty field keeps the saved key
+		if (strlen($key) < NopCommerceShop::KEY_MIN_LENGTH) {
+			setEventMessages($langs->trans("NopCommerceShopKeyTooShort", NopCommerceShop::KEY_MIN_LENGTH), null, 'errors');
+			$error++;
+		}
+		$values['NOPCOMMERCE_SHOP_KEY'] = $key;
+	}
+
+	if (!$error) {
+		$db->begin();
+		foreach ($values as $name => $value) {
+			if (dolibarr_set_const($db, $name, $value, 'chaine', 0, '', $conf->entity) < 0) {
+				$error++;
+			}
+		}
+		if ($error) {
+			$db->rollback();
+			setEventMessages($langs->trans("Error"), null, 'errors');
+		} else {
+			$db->commit();
+			setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
+		}
+	}
+
+	header("Location: ".$_SERVER["PHP_SELF"]);
+	exit;
+}
+
+
+if ($action == 'testshop') {
+	$shop = new NopCommerceShop($db);
+	if ($shop->test()) {
+		setEventMessages($langs->trans("NopCommerceShopTestOk"), null, 'mesgs');
+	} else {
+		setEventMessages($shop->error, null, 'errors');
+	}
+
+	header("Location: ".$_SERVER["PHP_SELF"]);
+	exit;
+}
+
+
 if ($action == 'repairschema') {
 	$schema = new NopCommerceSchema($db);
 
@@ -185,6 +239,25 @@ foreach ($arrayofparameters as $key => $val) {
 print '</table>';
 
 print '<div class="center"><input type="submit" class="button button-edit" value="'.$langs->trans("Save").'"></div>';
+print '</form>';
+
+// Address and key for the reports that Dolibarr reads from the webshop.
+print '<br>';
+print load_fiche_titre($langs->trans("NopCommerceShopReports"), '', '');
+print '<div class="opacitymedium justify">'.$langs->trans("NopCommerceShopReportsHint").'</div><br>';
+print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
+print '<input type="hidden" name="token" value="'.newToken().'">';
+print '<table class="noborder centpercent">';
+print '<tr class="liste_titre"><td class="titlefield">'.$langs->trans("Parameter").'</td><td>'.$langs->trans("Value").'</td></tr>';
+print '<tr class="oddeven"><td>'.$langs->trans("NOPCOMMERCE_SHOP_URL").'</td>';
+print '<td><input type="text" class="minwidth400" name="NOPCOMMERCE_SHOP_URL" placeholder="https://www.example.com" value="'.dol_escape_htmltag(getDolGlobalString('NOPCOMMERCE_SHOP_URL')).'"></td></tr>';
+print '<tr class="oddeven"><td>'.$form->textwithpicto($langs->trans("NOPCOMMERCE_SHOP_KEY"), $langs->trans("NOPCOMMERCE_SHOP_KEYTooltip")).'</td>';
+print '<td><input type="password" class="minwidth400" name="NOPCOMMERCE_SHOP_KEY" autocomplete="new-password" placeholder="'.dol_escape_htmltag($langs->trans(getDolGlobalString('NOPCOMMERCE_SHOP_KEY') !== '' ? "NopCommerceShopKeySaved" : "NopCommerceShopKeyMissing")).'"></td></tr>';
+print '</table>';
+print '<div class="center">';
+print '<button type="submit" class="button button-save" name="action" value="updateshop">'.$langs->trans("Save").'</button>';
+print '<button type="submit" class="button" name="action" value="testshop">'.$langs->trans("NopCommerceShopTest").'</button>';
+print '</div>';
 print '</form>';
 
 // Endpoints the nopCommerce plugin has to call. Shown here so the shop side can be

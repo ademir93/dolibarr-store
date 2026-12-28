@@ -1,0 +1,71 @@
+# Language file - Source file is en_US - nopcommerce
+# Serbian (Latin). Keys missing here fall back to en_US.
+
+# Menu and pages that read the webshop live
+NopCommerceMenu = NopCommerce
+NopCommerceShopOrdersMenu = Narudžbine
+NopCommerceShopProductsMenu = Proizvodi
+NopCommerceShopSalesMenu = Izveštaji o prodaji
+NopCommerceShopOrders = Narudžbine iz web prodavnice
+NopCommerceShopOrdersHint = Čita se uživo iz web prodavnice, najnovije prve, plaćene i neplaćene. Podaci o kupcima se ne prikazuju.
+NopCommerceShopProducts = Proizvodi u web prodavnici
+NopCommerceShopProductsHint = Zalihe web prodavnice, čitaju se uživo, pored zaliha u Dolibarru. Razlika je web prodavnica minus magacin za web prodavnicu. Razliku pravi i neplaćena narudžbina, kao i prenos ili prodaja koja još čeka sinhronizaciju.
+NopCommerceShopProductsCut = Web prodavnica ima više proizvoda nego što ova stranica može da pročita, pa nisu svi prikazani.
+NopCommerceShopSales = Izveštaji o prodaji u web prodavnici
+NopCommerceShopSalesHint = Plaćene narudžbine minus povraćaji, čita se uživo iz web prodavnice, po danu plaćanja. Iznosi su sa porezom. Povraćaj se oduzima na dan kada je narudžbina plaćena.
+NopCommerceShopByProductHint = Dostava, popusti na celu narudžbinu i povraćaji novca bez zahteva za povraćaj su samo u ukupnom iznosu, pa zbir redova može biti drugačiji.
+NopCommerceShopByProduct = Po proizvodu
+NopCommerceShopByDay = Po danu
+NopCommerceShopByMonth = Po mesecu
+NopCommerceShopShow = Prikaži
+NopCommerceShopPeriodTotal = Ukupno za period
+NopCommerceShopSold = Prodato
+NopCommerceShopReturned = Vraćeno
+NopCommerceShopNetQuantity = Prodato minus vraćeno
+NopCommerceShopSoldAmount = Iznos prodaje
+NopCommerceShopReturnedAmount = Iznos povraćaja
+NopCommerceShopNetAmount = Neto prodaja
+NopCommerceShopShipping = Dostava
+NopCommerceShopRefunded = Vraćen novac
+NopCommerceShopInShop = U web prodavnici
+NopCommerceShopPublished = Objavljen
+NopCommerceShopUnpublished = Nije objavljen
+NopCommerceShopNotInShop = Nije u web prodavnici
+NopCommerceShopNotLinked = Nije povezan sa Dolibarrom
+NopCommerceShopQuantity = Zalihe u web prodavnici
+NopCommerceShopDolibarrQuantity = Dolibarr, magacin za web
+NopCommerceShopOtherQuantity = Dolibarr, ostali magacini
+NopCommerceShopDifference = Razlika
+NopCommerceShopSearchProduct = Naziv ili referenca
+NopCommerceShopOnlyDifferences = Samo razlike
+NopCommerceShopNotRead = Podaci iz web prodavnice nisu pročitani
+
+# Statuses of the webshop
+NopCommerceShopOrderPending = Na čekanju
+NopCommerceShopOrderProcessing = U obradi
+NopCommerceShopOrderComplete = Završena
+NopCommerceShopOrderCancelled = Otkazana
+NopCommerceShopPaymentPending = Nije plaćena
+NopCommerceShopPaymentAuthorized = Odobreno plaćanje
+NopCommerceShopPaymentPaid = Plaćena
+NopCommerceShopPaymentPartiallyRefunded = Delimično vraćen novac
+NopCommerceShopPaymentRefunded = Vraćen novac
+NopCommerceShopPaymentVoided = Poništeno plaćanje
+NopCommerceShopShippingShippingNotRequired = Nije potrebna
+NopCommerceShopShippingNotYetShipped = Još nije poslato
+NopCommerceShopShippingPartiallyShipped = Delimično poslato
+NopCommerceShopShippingShipped = Poslato
+NopCommerceShopShippingDelivered = Isporučeno
+
+# Setup of the reports
+NopCommerceShopReports = Izveštaji iz web prodavnice
+NopCommerceShopReportsHint = Omogućava stranicama Narudžbine, Proizvodi i Izveštaji o prodaji, i AI četu, da čitaju iz web prodavnice. Mogu samo da čitaju, a web prodavnica ne šalje podatke o kupcima. Ključ napravite na stranici za podešavanje Dolibarr dodatka u nopCommerce. Sačuvajte pre testiranja veze.
+NOPCOMMERCE_SHOP_URL = Adresa web prodavnice
+NOPCOMMERCE_SHOP_KEY = Ključ za izveštaje
+NOPCOMMERCE_SHOP_KEYTooltip = Isti ključ kao u Dolibarr dodatku u nopCommerce. Čuva se šifrovan i više se ne prikazuje.
+NopCommerceShopKeySaved = Sačuvan. Upišite novi ključ da ga zamenite
+NopCommerceShopKeyMissing = Nije podešen
+NopCommerceShopTest = Testiraj vezu
+NopCommerceShopTestOk = Web prodavnica odgovara i prihvata ključ
+NopCommerceShopUrlRefused = Adresa web prodavnice mora da počinje sa https:// i da nema parametre
+NopCommerceShopKeyTooShort = Ključ mora imati najmanje %s znakova
