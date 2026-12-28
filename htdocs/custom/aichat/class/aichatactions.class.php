@@ -87,7 +87,7 @@ class AiChatActions
 			array('propose_create_attribute', 'Prepare a new attribute for variants, such as Materijal, with its values. Only for an attribute that does not exist: use propose_add_attribute_values to add a size or colour. The user has to confirm it.', array('name' => $text, 'values' => $texts), array('name', 'values')),
 			array('propose_add_attribute_values', 'Prepare new values for an attribute that exists, such as a new colour. Values that exist are skipped. This does not add them to a product. The user has to confirm it.', array('attribute' => $text + array('description' => 'Name from list_attributes'), 'values' => $texts), array('attribute', 'values')),
 			array('propose_adjust_stocks', 'Prepare stock corrections of several products or sizes in one warehouse, all on one card. The user has to confirm it.', array('warehouse_id' => $int, 'changes' => array('type' => 'array', 'items' => array('type' => 'object', 'properties' => array('product_id' => $int, 'change' => $num + array('description' => 'Units to add, negative to remove')), 'required' => array('product_id', 'change'))), 'reason' => $text), array('warehouse_id', 'changes', 'reason')),
-			array('propose_transfer_stock', 'Prepare a stock transfer between two warehouses. A transfer from the nopCommerce source warehouse to the webshop warehouse also queues the product for the webshop. The user has to confirm it.', array('product_id' => $int, 'from_warehouse_id' => $int, 'to_warehouse_id' => $int, 'quantity' => $num), array('product_id', 'from_warehouse_id', 'to_warehouse_id', 'quantity')),
+			array('propose_transfer_stock', 'Prepare a stock transfer between two warehouses, of one or many products, all on one card. An article with sizes or colours moves all its variants. Leave out the quantity to move all the stock that is in the warehouse. A transfer from the nopCommerce source warehouse to the webshop warehouse also queues the product for the webshop. The user has to confirm it.', array('from_warehouse_id' => $int, 'to_warehouse_id' => $int, 'products' => array('type' => 'array', 'items' => array('type' => 'object', 'properties' => array('product_id' => $int + array('description' => 'A product, one variant, or an article for all its variants'), 'quantity' => $num + array('description' => 'Units of a product or one variant. Never with an article')), 'required' => array('product_id')))), array('from_warehouse_id', 'to_warehouse_id', 'products')),
 			array('propose_create_customer', 'Prepare a new customer. The user has to confirm it.', array('name' => $text, 'email' => $text, 'phone' => $text, 'address' => $text, 'zip' => $text, 'town' => $text), array('name')),
 			array('propose_create_user', 'Prepare a new Dolibarr user, without password, permissions or administrator role: a person sets those on the user card. The user has to confirm it.', array('login' => $text, 'firstname' => $text, 'lastname' => $text, 'email' => $text), array('login', 'lastname')),
 			array('propose_remember', 'Prepare a note that every later chat will know, for example a preference or a rule of the shop. The user has to confirm it.', array('note' => $text), array('note')),
@@ -485,23 +485,26 @@ class AiChatActions
 
 			case 'transfer_stock':
 				$this->need('stock', 'mouvement', 'creer');
-				$product = $this->stockProduct($params['product_id']);
 				$from = $this->warehouse($params['from_warehouse_id']);
 				$to = $this->warehouse($params['to_warehouse_id']);
 				if ($from->id == $to->id) {
 					throw new AiChatException($langs->transnoentitiesnoconv('ErrorSrcAndTargetWarehouseMustDiffers'));
 				}
-				if ($params['quantity'] <= 0) {
-					throw new AiChatException('The quantity has to be positive');
-				}
-				$stockfrom = $this->stockIn($product, $from->id);
-				$stockto = $this->stockIn($product, $to->id);
-				$this->checkEnough($stockfrom, -$params['quantity'], $from);
+				// Saved with the quantities, so that Confirm moves what the card shows
+				$params['products'] = $this->transferLines($params['products'], $from);
 
-				$add($langs->transnoentitiesnoconv('Product'), $product->ref.' - '.$product->label);
-				$add($langs->transnoentitiesnoconv('Qty'), $params['quantity']);
-				$add($langs->transnoentitiesnoconv('WarehouseSource').': '.$from->ref, $stockfrom - $params['quantity'], $stockfrom);
-				$add($langs->transnoentitiesnoconv('WarehouseTarget').': '.$to->ref, $stockto + $params['quantity'], $stockto);
+				$add($langs->transnoentitiesnoconv('WarehouseSource'), $from->ref);
+				$add($langs->transnoentitiesnoconv('WarehouseTarget'), $to->ref);
+				foreach ($params['products'] as $line) {
+					$product = $this->stockProduct($line['product_id']);
+					$stockfrom = $this->stockIn($product, $from->id);
+					$stockto = $this->stockIn($product, $to->id);
+					$this->checkEnough($stockfrom, -$line['quantity'], $from, $product->ref);
+					$add($product->ref.' - '.$product->label, $line['quantity'].' ('.$from->ref.': '.$stockfrom.' → '.($stockfrom - $line['quantity']).', '.$to->ref.': '.$stockto.' → '.($stockto + $line['quantity']).')');
+				}
+				if (count($params['products']) > 1) {
+					$add($langs->transnoentitiesnoconv('AiChatUnitsTotal'), array_sum(array_column($params['products'], 'quantity')));
+				}
 				if ($this->isWebshopTransfer($params)) {
 					$add('nopCommerce', $langs->transnoentitiesnoconv('AiChatQueuedForWebshop'));
 				}
@@ -698,28 +701,18 @@ class AiChatActions
 				return $langs->transnoentitiesnoconv('AiChatStocksAdjusted', (string) count($params['changes']));
 
 			case 'transfer_stock':
-				$product = $this->stockProduct($params['product_id']);
 				$code = 'AICHAT-'.dol_print_date(dol_now(), '%Y%m%d%H%M%S');
-				$label = $langs->transnoentitiesnoconv('AiChatTransferLabel', $product->ref);
-				$price = (float) $product->pmp;
-
-				// Same steps as the native transfer page. There, a page hook of the nopCommerce
-				// module announces the transfer to the webshop; this is not that page.
 				$webshop = $this->isWebshopTransfer($params);
-				if ($webshop) {
-					dol_include_once('/nopcommerce/class/nopcommercecapture.class.php');
-					NopCommerceCapture::expect($product->id, $params['from_warehouse_id'], $params['to_warehouse_id']);
+				foreach ($params['products'] as $line) {
+					$product = $this->stockProduct($line['product_id']);
+					$this->moveStock($product, $params['from_warehouse_id'], $params['to_warehouse_id'], $line['quantity'], $webshop, $code);
 				}
-				try {
-					$this->check($product->correct_stock($this->user, $params['from_warehouse_id'], $params['quantity'], 1, $label, $price, $code), $product);
-					$this->check($product->correct_stock($this->user, $params['to_warehouse_id'], $params['quantity'], 0, $label, $price, $code), $product);
-				} finally {
-					if ($webshop) {
-						NopCommerceCapture::forget();
-					}
+				$units = (string) array_sum(array_column($params['products'], 'quantity'));
+				if (count($params['products']) > 1) {
+					return $langs->transnoentitiesnoconv($webshop ? 'AiChatStocksTransferredWebshop' : 'AiChatStocksTransferred', (string) count($params['products']), $units);
 				}
 
-				return $langs->transnoentitiesnoconv($webshop ? 'AiChatStockTransferredWebshop' : 'AiChatStockTransferred', $product->ref, (string) $params['quantity']);
+				return $langs->transnoentitiesnoconv($webshop ? 'AiChatStockTransferredWebshop' : 'AiChatStockTransferred', $product->ref, $units);
 
 			case 'create_customer':
 				require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
@@ -923,15 +916,16 @@ class AiChatActions
 	 * @param	float		$stock		Units in the warehouse
 	 * @param	float		$change		Units added, negative when removed
 	 * @param	Entrepot	$warehouse	Warehouse
+	 * @param	string		$ref		Product, named in the error when there are several
 	 * @return	void
 	 * @throws	AiChatException
 	 */
-	private function checkEnough($stock, $change, $warehouse)
+	private function checkEnough($stock, $change, $warehouse, $ref = '')
 	{
 		global $langs;
 
 		if ($change < 0 && $stock + $change < 0) {
-			throw new AiChatException($langs->transnoentitiesnoconv('AiChatNotEnoughStock', $warehouse->ref, (string) $stock));
+			throw new AiChatException(($ref !== '' ? $ref.': ' : '').$langs->transnoentitiesnoconv('AiChatNotEnoughStock', $warehouse->ref, (string) $stock));
 		}
 	}
 
@@ -1516,5 +1510,93 @@ class AiChatActions
 
 		$product = $this->stockProduct($productid);
 		$this->check($product->correct_stock($this->user, $warehouseid, $quantity, 0, $langs->transnoentitiesnoconv('AiChatStartStock'), 0, 'AICHAT-'.dol_print_date(dol_now(), '%Y%m%d%H%M%S')), $product);
+	}
+
+	/**
+	 * Work out which products to move, and how many of each. An article stands for all its variants, and
+	 * without a quantity everything in the warehouse is moved.
+	 *
+	 * @param	array<int,array{product_id:int,quantity?:float}>	$asked	Products asked for
+	 * @param	Entrepot	$from	Warehouse they leave
+	 * @return	array<int,array{product_id:int,quantity:float}>
+	 * @throws	AiChatException
+	 */
+	private function transferLines(array $asked, $from)
+	{
+		global $langs;
+
+		$lines = array();
+		foreach ($asked as $line) {
+			if (isset($line['quantity']) && $line['quantity'] <= 0) {
+				throw new AiChatException('The quantity has to be positive');
+			}
+			$found = array();
+			if ($this->hasVariants($line['product_id'])) {
+				if (isset($line['quantity'])) {
+					throw new AiChatException('Product '.$line['product_id'].' has sizes or colours. Give the product_id of each variant with its quantity, stock_report shows them for one warehouse. Without a quantity all its stock is moved');
+				}
+				$sql = "SELECT pc.fk_product_child as id, ps.reel FROM ".$this->db->prefix()."product_attribute_combination as pc";
+				$sql .= " INNER JOIN ".$this->db->prefix()."product_stock as ps ON ps.fk_product = pc.fk_product_child";
+				$sql .= " WHERE pc.fk_product_parent = ".((int) $line['product_id'])." AND ps.fk_entrepot = ".((int) $from->id)." AND ps.reel > 0 ORDER BY pc.rowid";
+				$resql = $this->db->query($sql);
+				while ($resql && ($obj = $this->db->fetch_object($resql))) {
+					$found[] = array('product_id' => (int) $obj->id, 'quantity' => (float) $obj->reel);
+				}
+				if (!$found) {
+					throw new AiChatException($langs->transnoentitiesnoconv('AiChatNotEnoughStock', $from->ref, '0'));
+				}
+			} else {
+				$product = $this->stockProduct($line['product_id']);
+				$quantity = isset($line['quantity']) ? $line['quantity'] : $this->stockIn($product, $from->id);
+				if ($quantity <= 0) {
+					throw new AiChatException($product->ref.': '.$langs->transnoentitiesnoconv('AiChatNotEnoughStock', $from->ref, (string) $quantity));
+				}
+				$found[] = array('product_id' => (int) $product->id, 'quantity' => (float) $quantity);
+			}
+			foreach ($found as $one) {
+				if (isset($lines[$one['product_id']])) {
+					throw new AiChatException('Give each product once');
+				}
+				$lines[$one['product_id']] = $one;
+			}
+		}
+		if (!$lines || count($lines) > self::MAX_VARIANTS) {
+			throw new AiChatException('This moves '.count($lines).' products or sizes. One transfer takes 1 to '.self::MAX_VARIANTS.', make several proposals for more');
+		}
+
+		return array_values($lines);
+	}
+
+	/**
+	 * Move stock with the same steps as the native transfer page. There, a page hook of the nopCommerce
+	 * module announces the transfer to the webshop; this is not that page.
+	 *
+	 * @param	Product	$product	Product or variant
+	 * @param	int		$fromid		Warehouse it leaves
+	 * @param	int		$toid		Warehouse it goes to
+	 * @param	float	$quantity	Units
+	 * @param	bool	$webshop	True to queue it for the webshop
+	 * @param	string	$code		Inventory code, the same for the whole transfer
+	 * @return	void
+	 * @throws	AiChatException
+	 */
+	private function moveStock($product, $fromid, $toid, $quantity, $webshop, $code)
+	{
+		global $langs;
+
+		$label = $langs->transnoentitiesnoconv('AiChatTransferLabel', $product->ref);
+		$price = (float) $product->pmp;
+		if ($webshop) {
+			dol_include_once('/nopcommerce/class/nopcommercecapture.class.php');
+			NopCommerceCapture::expect($product->id, $fromid, $toid);
+		}
+		try {
+			$this->check($product->correct_stock($this->user, $fromid, $quantity, 1, $label, $price, $code), $product);
+			$this->check($product->correct_stock($this->user, $toid, $quantity, 0, $label, $price, $code), $product);
+		} finally {
+			if ($webshop) {
+				NopCommerceCapture::forget();
+			}
+		}
 	}
 }

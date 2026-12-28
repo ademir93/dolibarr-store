@@ -1147,12 +1147,15 @@ AiChatStockAdjusted
 AiChatStockTransferred
 AiChatStockTransferredWebshop
 AiChatStocksAdjusted
+AiChatStocksTransferred
+AiChatStocksTransferredWebshop
 AiChatStop
 AiChatStopped
 AiChatTest
 AiChatTestOk
 AiChatTransferLabel
 AiChatTransferStock
+AiChatUnitsTotal
 AiChatUpdateProduct
 AiChatUserCreated
 AiChatUserNoRights
