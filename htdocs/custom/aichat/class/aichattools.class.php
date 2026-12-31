@@ -70,7 +70,7 @@ class AiChatTools
 		$limit = array('type' => 'integer', 'description' => 'Maximum number of rows, 200 at most');
 
 		$tools = array(
-			array('search_products', 'Search products by reference, name or barcode. Returns one row for each article. variants_by_price has its sizes and colours, already grouped by price, with the total stock of each group. Use get_product for the stock and the id of each size and colour.', array('search' => $text + array('description' => 'Words to look for. Empty lists all products'), 'on_sale_only' => array('type' => 'boolean'), 'limit' => array('type' => 'integer', 'description' => 'Maximum number of articles, 20 by default, 200 at most')), array()),
+			array('search_products', 'Search products by reference, name or barcode, or list the products added in a period, latest first. Returns one row for each article, with the day it was added to Dolibarr and by whom. variants_by_price has its sizes and colours, already grouped by price, with the total stock of each group. Use get_product for the stock and the id of each size and colour.', array('search' => $text + array('description' => 'Words to look for. Empty lists all products'), 'created_from' => array('type' => 'string', 'description' => 'Only articles added to Dolibarr on or after this day, YYYY-MM-DD. A size or colour added later to an older article does not count'), 'created_to' => array('type' => 'string', 'description' => 'Only articles added on or before this day, YYYY-MM-DD'), 'on_sale_only' => array('type' => 'boolean'), 'limit' => array('type' => 'integer', 'description' => 'Maximum number of articles, 20 by default, 200 at most')), array()),
 			array('get_product', 'Read one product: prices, barcode, stock in each warehouse, variants with their stock, the same variants grouped by price, and nopCommerce id.', array('product_id' => $int, 'ref' => $text), array()),
 			array('list_attributes', 'List the attributes that variants can have, such as size and colour, with their values.', array(), array()),
 			array('list_warehouses', 'List the warehouses with the number of units in each.', array(), array()),
@@ -335,27 +335,31 @@ class AiChatTools
 
 		$from = " FROM ".$this->db->prefix()."product as p";
 		$from .= " LEFT JOIN ".$this->db->prefix()."product_attribute_combination as pc ON pc.fk_product_child = p.rowid";
+		$from .= " LEFT JOIN ".$this->db->prefix()."product as article ON article.rowid = COALESCE(pc.fk_product_parent, p.rowid)";
 		$from .= " WHERE p.entity IN (".getEntity('product').") AND p.fk_product_type = 0";
 		$from .= $this->searchSql(array('p.ref', 'p.label', 'p.barcode'), isset($args['search']) ? $args['search'] : '');
 		if (!empty($args['on_sale_only'])) {
 			$from .= " AND p.tosell = 1";
 		}
+		// The date of the article: Dolibarr gives a variant the date of its article, also when it is added later
+		$period = $this->periodSql('article.datec', array_filter(array('from' => $args['created_from'] ?? null, 'to' => $args['created_to'] ?? null)));
+		$from .= $period;
 
 		// One row per article. One row per size and colour would be hundreds, and the AI would shorten them.
 		$sql = "SELECT COALESCE(pc.fk_product_parent, p.rowid) as article_id, COUNT(pc.fk_product_parent) as matching_variants".$from;
-		$sql .= " GROUP BY COALESCE(pc.fk_product_parent, p.rowid) ORDER BY MIN(p.ref)";
+		$sql .= " GROUP BY COALESCE(pc.fk_product_parent, p.rowid) ORDER BY ".($period !== '' ? "MAX(article.datec) DESC, article_id DESC" : "MIN(p.ref)");
 		$found = $this->limited($sql, $args + array('limit' => 20));
 
 		$ids = array();
 		$few = array();
 		foreach ($found['rows'] as $row) {
 			$ids[] = (int) $row['article_id'];
-			if ($row['matching_variants'] > 0 && $row['matching_variants'] <= 5) {
+			if (!empty($args['search']) && $row['matching_variants'] > 0 && $row['matching_variants'] <= 5) {
 				$few[] = (int) $row['article_id'];
 			}
 		}
 		if (empty($ids)) {
-			return $found;
+			return array('rows' => array(), 'more_rows_exist' => false);
 		}
 
 		$columns = "p.rowid as product_id, p.ref, p.label, p.barcode, p.price as price_without_tax, p.price_ttc as price_with_tax, p.tva_tx as vat_rate, p.tosell as on_sale";
@@ -379,7 +383,7 @@ class AiChatTools
 		}
 
 		$articles = array();
-		foreach ($this->rows("SELECT ".$columns." FROM ".$this->db->prefix()."product as p WHERE p.rowid IN (".$this->db->sanitize(implode(',', $ids)).")") as $row) {
+		foreach ($this->rows("SELECT ".$columns.", p.datec as added_on, u.login as added_by FROM ".$this->db->prefix()."product as p LEFT JOIN ".$this->db->prefix()."user as u ON u.rowid = p.fk_user_author WHERE p.rowid IN (".$this->db->sanitize(implode(',', $ids)).")") as $row) {
 			$id = (int) $row['product_id'];
 			if (isset($groups[$id])) {
 				// The article itself is never sold, its variants have the prices and the stock
@@ -402,7 +406,13 @@ class AiChatTools
 			}
 		}
 
-		return array('rows' => $rows, 'more_rows_exist' => $found['more_rows_exist']);
+		$answer = array('rows' => $rows, 'more_rows_exist' => $found['more_rows_exist']);
+		if ($period !== '') {
+			$total = $this->rows("SELECT COUNT(DISTINCT article.rowid) as articles".$from);
+			$answer = array('total_articles' => (int) $total[0]['articles']) + $answer;
+		}
+
+		return $answer;
 	}
 
 	/**
