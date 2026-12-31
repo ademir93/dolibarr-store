@@ -651,4 +651,54 @@ class AiChatToolsTest extends CommonClassTest
 			}
 		}
 	}
+
+	/**
+	 * Products added in a period, latest first.
+	 *
+	 * @return void
+	 */
+	public function testProductsAddedInAPeriod()
+	{
+		$tools = $this->tools();
+		$db = $this->savdb;
+		$name = 'Novo'.uniqid();
+		$add = function ($number, $day) use ($db, $name) {
+			$product = $this->product(10);
+			$db->query("UPDATE ".$db->prefix()."product SET label = '".$db->escape($name.' '.$number)."', datec = '".$day."' WHERE rowid = ".((int) $product->id));
+			return (int) $product->id;
+		};
+		// The first minute and the last one of a day belong to it
+		$old = $add(1, '2025-03-09 23:59:59');
+		$first = $add(2, '2025-03-10 00:00:00');
+		$last = $add(3, '2025-03-11 23:59:59');
+		$add(4, '2025-03-12 00:00:00');
+
+		$answer = $tools->call('search_products', array('search' => $name, 'created_from' => '2025-03-10', 'created_to' => '2025-03-11'));
+		$this->assertEquals(array($last, $first), array_column($answer['rows'], 'product_id'));
+		$this->assertSame(2, $answer['total_articles']);
+		$this->assertSame('2025-03-11 23:59:59', $answer['rows'][0]['added_on']);
+		$this->assertSame($this->savuser->login, $answer['rows'][0]['added_by']);
+
+		// The total covers more than the rows, and a period works without words
+		$answer = $tools->call('search_products', array('search' => $name, 'created_from' => '2025-03-10', 'limit' => 1));
+		$this->assertCount(1, $answer['rows']);
+		$this->assertSame(3, $answer['total_articles']);
+		$answer = $tools->call('search_products', array('created_to' => '2025-03-09', 'created_from' => '2025-03-09'));
+		$this->assertContainsEquals($old, array_column($answer['rows'], 'product_id'));
+		$answer = $tools->call('search_products', array('search' => $name, 'created_from' => '2026-01-01', 'created_to' => '2025-01-01'));
+		$this->assertSame(array(), $answer['rows']);
+
+		// Sizes stay together in the row of their article
+		$suffix = strtr(strtoupper(substr(uniqid(), -6)), '0123456789', 'GHIJKLMNOP');
+		$actions = new AiChatActions($db, $this->savuser);
+		$actions->confirm($tools->call('propose_create_attribute', array('name' => 'Broj '.$suffix, 'values' => array('38', '40')))['proposal_id']);
+		$result = $actions->confirm($tools->call('propose_create_product', array('ref' => 'AICHAT-N'.$suffix, 'label' => 'Patike', 'price' => 10, 'price_includes_tax' => true, 'variants' => array(array('attribute' => 'Broj '.$suffix, 'values' => array('38', '40')))))['proposal_id']);
+		$this->assertTrue($result['ok'], $result['message']);
+		$answer = $tools->call('search_products', array('created_from' => dol_print_date(dol_now(), '%Y-%m-%d', 'tzserver'), 'search' => 'AICHAT-N'.$suffix));
+		$this->assertSame(1, $answer['total_articles']);
+		$this->assertSame('38, 40', $answer['rows'][0]['variants_by_price'][0]['Broj '.$suffix]);
+
+		$this->expectException(AiChatException::class);
+		$tools->call('search_products', array('created_from' => 'yesterday'));
+	}
 }
